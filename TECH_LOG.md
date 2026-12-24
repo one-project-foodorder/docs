@@ -72,3 +72,13 @@ Mac mini ARM64에서 초기 FE/BE 및 격리된 Docker DB/통합 웹 실행의 �
 - V4 검증: Flyway 적용 순서, 주문당 결제 유일성, LIVE 금지, 금액 및 승인/취소 필드, 승인 거래 참조 유일성, 요청 키 범위와 해시, 미확정 변경 시도 중복 차단 및 QUERY 허용, 시도 참조/부모 동일 결제/자기 참조 제한, 연산·결과·금액 제약.
 - 격리 PostgreSQL 18.7 Testcontainers만 검증. 기존 개발/통합 DB에는 V1~V4 미적용. 실제 PG 업체 선정·호출, 주문 금액 일치, 승인 상태 전이·경합·복구 서비스, 멱등 응답 처리는 후속 구현 및 검증 대상이다.
 - 다음: V5 리뷰 및 관리 변경 감사 로그 2개 테이블.
+
+## 2026-12-24 — V5 리뷰·관리 감사 스키마 및 전체 ERD 검증
+
+- 범위: ERD §4.16/4.17, REV-01~02, ADM-01, ADR-07/10/11. 브랜치 backend feature/review-audit-schema, docs docs/review-audit-schema. V4 기준 backend fe20fc1, docs cd799c6.
+- 파일: V5__create_review_and_audit_tables.sql, ReviewAuditSchemaIntegrationTest.java. 2개 테이블(22개 컬럼) 추가. 사용자 승인: ADMIN A48/A50/A55 공백 정규화 후 사유 1~500자 및 감사 로그 reason_text 추가(민감정보 포함 금지, 서비스 검증).
+- 검증: Java 21 직접 컴파일 성공, 사용자 Mac 일반 터미널 전체 Gradle 테스트 BUILD SUCCESSFUL (15초). JUnit XML 직접 확인: 전부 43개(기존 35개, 신규 8개) 통과, 실패/오류/건너뜀 0개.
+- V5 검증: Flyway 1~5 순서/18개 테이블 존재, 별점과 본문 경계, 삭제 후 리뷰 유일성 유지, 숨김 메타데이터, 수정 시 숨김 유지, 숨김/삭제 제외 조회 조건과 집계, 리뷰 FK/버전, 감사 행위자·대상·JSON 객체·사유 제약.
+- 최종 정적 대조: V1~V5 SQL과 ERD에서 테이블 18/18개 및 컬럼 189/189개의 이름·선언 SQL 타입 일치. V1~V4 소스 SHA-256 유지, V1~V5 소스와 빌드 리소스 일치.
+- 격리 PostgreSQL 18.7 Testcontainers만 적용·검증. 기존 개발/통합 DB에는 V1~V5 미적용. 리뷰 소유권·완료 주문·관리자 권한, 삭제/숨김 상태 전이, 감사 payload 허용 목록·민감정보 검사·동일 TX 기록, 서비스 API는 후속 검증 대상이다.
+- 다음: 승인 후 V5 로컬 커밋, 작업 브랜치 develop 통합 및 비파괴 개발 DB 마이그레이션 적용.

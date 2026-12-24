@@ -375,7 +375,7 @@ request_id UQ, 동일 요청 키의 종류/금액/거래 충돌 검증. 부모 �
 | created_at | TIMESTAMPTZ | NN | 생성 |
 | updated_at | TIMESTAMPTZ | NN | 수정 |
 
-작성자·음식점은 orders를 통해 조회하는 안. order_id UQ는 삭제 후 유지하므로 신규 작성 불가. 공개 조건은 is_hidden=false AND deleted_at IS NULL 및 공개 음식점 정책. 목록/리뷰 수/평균에 동일 조건 적용. 리뷰 없음 평균 NULL/미표시 제안. 숨긴 리뷰의 고객 수정은 숨김 유지, 삭제 리뷰 재공개 금지. 본인·COMPLETED 교차 테이블 검증은 서비스에서 시행. 공개 조회 조인 성능 실측 후 인덱스 추가.
+작성자·음식점은 orders를 통해 조회하는 안. order_id UQ는 삭제 후 유지하므로 신규 작성 불가. 공개 조건은 is_hidden=false AND deleted_at IS NULL 및 공개 음식점 정책. 목록/리뷰 수/평균에 동일 조건 적용. 리뷰 없음 평균 NULL/미표시 제안. 숨긴 리뷰의 고객 수정은 숨김 유지, 삭제 리뷰 재공개 금지. V5 CHECK는 숨김 상태에 숨김 시각·행위자·비공백 사유가 모두 존재하도록 하고, 숨김 해제 시 현재 숨김 필드를 NULL로 정리한다(이력은 감사 로그에 보존). 본인·COMPLETED 교차 테이블 검증은 서비스에서 시행. 공개 조회 조인 성능 실측 후 인덱스 추가.
 
 ### 4.17 management_audit_logs — 관리 변경 감사 이력 (AUTH-03, ADM-01, REV-02, ADR-06)
 
@@ -388,10 +388,11 @@ request_id UQ, 동일 요청 키의 종류/금액/거래 충돌 검증. 부모 �
 | target_id | BIGINT | NN | 유형별 논리 참조 ID |
 | before_value | JSONB | NULL | 최소한의 변경 전 데이터 |
 | after_value | JSONB | NULL | 최소한의 변경 후 데이터 |
-| reason_code | VARCHAR(40) | NULL | 비민감 사유 |
+| reason_code | VARCHAR(40) | NULL | 비민감 사유 코드 |
+| reason_text | VARCHAR(500) | NULL, CK 비공백 | 실제 변경 사유(ADMIN A48/A50/A55는 서비스 필수) |
 | created_at | TIMESTAMPTZ | NN | 활동 시각 |
 
-target_id는 다형 논리 참조이므로 실제 대상 존재/소유권은 서비스에서 확인. JSONB는 허용 목록의 상태와 금액만 기록하며 엔티티 전체, 비밀번호, 토큰, 상세 주소, PG 원문 금지. 변경 TX와 같은 TX로 감사 기록 저장. (target_type,target_id,created_at DESC), (actor_id,created_at DESC) 인덱스. 관리자가 로그 수정/삭제하는 기능은 제공하지 않는다.
+target_id는 다형 논리 참조이므로 실제 대상 존재/소유권은 서비스에서 확인. 2026-12-24 사용자 승인: ADMIN A48/A50/A55 사유는 공백 정규화 후 1~500자이며 reason_text에 기록한다. 권한·작업별 사유 필수 여부 및 민감정보 제거는 서비스에서 보장한다. V5 CHECK는 JSONB가 객체 또는 SQL NULL인지 검사한다. JSONB는 허용 목록의 상태와 금액만 기록하며 엔티티 전체, 비밀번호, 토큰, 상세 주소, PG 원문 금지. 변경 TX와 같은 TX로 감사 기록 저장. (target_type,target_id,created_at DESC), (actor_id,created_at DESC) 인덱스. 관리자가 로그 수정/삭제하는 기능은 제공하지 않는다.
 
 ### 4.18 idempotency_requests — 클라이언트 논리 요청 기록 (ADR-09)
 
@@ -602,7 +603,7 @@ flowchart TD
 5. reviews, management_audit_logs, 추가 제약/인덱스
 6. 환경별 Seed 및 Fixture
 
-V1__create_auth_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 5/5 통과, 2026-12-24): users, refresh_sessions, refresh_tokens. 개발 및 통합 DB에는 미적용. V2__create_restaurant_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 7/7, 전체 회귀 15/15 통과, 2026-12-24): categories, restaurants, restaurant_owners, addresses, menus. V1 체크섬 유지. 개발 및 통합 DB에는 미적용. V3__create_cart_and_order_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 10/10, 전체 회귀 25/25 통과, 2026-12-24): carts, cart_items, orders, order_items, order_status_history. V1/V2 체크섬 유지. 개발 및 통합 DB에는 미적용. V4__create_payment_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 10/10, 전체 회귀 35/35 통과, 2026-12-24): payments, idempotency_requests, payment_attempts. V1~V3 체크섬 유지. 개발 및 통합 DB에는 미적용. 후속 번호 및 PostgreSQL/JPA 타입 호환성은 구현 및 테스트에서 확인한다. 이미 적용된 migration 수정, Local DB 자동 삭제/초기화 금지. 시드 idempotency 및 Test/Local 데이터 분리.
+V1__create_auth_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 5/5 통과, 2026-12-24): users, refresh_sessions, refresh_tokens. 개발 및 통합 DB에는 미적용. V2__create_restaurant_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 7/7, 전체 회귀 15/15 통과, 2026-12-24): categories, restaurants, restaurant_owners, addresses, menus. V1 체크섬 유지. 개발 및 통합 DB에는 미적용. V3__create_cart_and_order_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 10/10, 전체 회귀 25/25 통과, 2026-12-24): carts, cart_items, orders, order_items, order_status_history. V1/V2 체크섬 유지. 개발 및 통합 DB에는 미적용. V4__create_payment_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 10/10, 전체 회귀 35/35 통과, 2026-12-24): payments, idempotency_requests, payment_attempts. V1~V3 체크섬 유지. 개발 및 통합 DB에는 미적용. V5__create_review_and_audit_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 8/8, 전체 회귀 43/43 통과, 2026-12-24): reviews, management_audit_logs. V1~V4 체크섬 유지. 전체 18개 테이블·189개 컬럼의 이름과 SQL 타입이 ERD와 일치. 개발 및 통합 DB에는 미적용. 후속 번호 및 PostgreSQL/JPA 타입 호환성은 구현 및 테스트에서 확인한다. 이미 적용된 migration 수정, Local DB 자동 삭제/초기화 금지. 시드 idempotency 및 Test/Local 데이터 분리.
 
 ## 10. 요구사항 연결 및 검증 기준
 

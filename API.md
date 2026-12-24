@@ -390,7 +390,7 @@ AP-D04 확정: 작성 시 rating은 필수이며 content는 생략 또는 null �
 | A54 | GET /admin/reviews | A | restaurantId?,hidden?,deleted?,page?,size? | 200 Page(AdminReview) | 리뷰 공개/삭제 상태 포함 |
 | A55 | PATCH /admin/reviews/{reviewId}/visibility | A | hidden,expectedVersion,reason | 200 AdminReview | ADMIN·미삭제·현재 상태 검사, 숨김/해제 이력, 공개 집계 변경 |
 
-연결: ADM-01, REV-02, UF-16~18. A48/A50/A55는 expectedVersion 및 비어 있지 않은 reason 필수(ADR-10). 대상 버전 불일치 409, 상태 변경 및 감사 기록을 한 TX에서 저장하며 users/restaurants/reviews version을 증가시킨다. 리뷰 고객 수정·삭제도 version을 증가시킨다. 관리자는 임의 주문 상태/결제 승인/환불 요청 API를 갖지 않는다. OWNER/ADMIN 계정 발급 및 OWNER 배정은 통제된 절차로 수행하여 P0 공개 발급 API를 만들지 않는다. 회원 탈퇴/물리 삭제 또한 범위 밖이다.
+연결: ADM-01, REV-02, UF-16~18. A48/A50/A55는 expectedVersion 및 reason(공백 정규화 후 1~500자, 2026-12-24 사용자 승인) 필수(ADR-10). 민감정보가 포함된 사유는 저장하지 않으며 비민감 사유를 감사 로그 reason_text에 기록한다. 대상 버전 불일치 409, 상태 변경 및 감사 기록을 한 TX에서 저장하며 users/restaurants/reviews version을 증가시킨다. 리뷰 고객 수정·삭제도 version을 증가시킨다. 관리자는 임의 주문 상태/결제 승인/환불 요청 API를 갖지 않는다. OWNER/ADMIN 계정 발급 및 OWNER 배정은 통제된 절차로 수행하여 P0 공개 발급 API를 만들지 않는다. 회원 탈퇴/물리 삭제 또한 범위 밖이다.
 
 ## 12. DTO 필드 사전 (내부 API JSON 계약)
 
