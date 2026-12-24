@@ -3,7 +3,7 @@
 - 프로젝트: food-order-service
 - 작성일: 2026-12-24
 - 버전: v0.1 (논리·물리 설계 초안, DDL 미적용)
-- 대상: PostgreSQL (버전은 초기화 시 확정)
+- 대상: PostgreSQL 18 (초기 이미지 18.7-bookworm)
 - 기준: [REQUIREMENTS.md](REQUIREMENTS.md), [PRD.md](PRD.md), [FEATURES.md](FEATURES.md), [USER_FLOW.md](USER_FLOW.md), [ARCHITECTURE.md](ARCHITECTURE.md)
 - 후속: API.md, UI_DESIGN.md, TEST_PLAN.md 및 Flyway 마이그레이션
 
@@ -24,7 +24,7 @@ ADR-06은 FEATURES D-04의 배달비 0원·최소 주문금액 별도 제한 없
 
 | ID | 제안 및 후속 확정 |
 |---|---|
-| DB-01 | 내부 PK BIGINT 생성 식별자, 시간 TIMESTAMPTZ, 금액 BIGINT 원 단위, API 제출키 UUID 권고. 정확한 ID 생성/버전/길이는 초기화 시 확정. |
+| DB-01 | 내부 BIGINT PK는 PostgreSQL IDENTITY 자동 채번(사용자 승인 2026-12-24). 시간 TIMESTAMPTZ, 금액 BIGINT 원 단위, API 제출키 UUID. V1은 GENERATED ALWAYS AS IDENTITY를 사용한다. |
 | DB-02 | 현재 배정 양방향 1:1. 미배정 준비 상태 관리 접근 및 신규 주문 금지(ADR-10), 배정 변경 절차는 후속 검증. |
 | DB-03 | 갱신 세션과 회전 토큰 해시/만료/폐기/소비 이력 분리, 15분/7일, 로그아웃 세션 Access 차단(ADR-08). 구체 토큰 형식·동시 탭/재사용 대응 검증 예정. |
 | DB-04 | 카트 서로 다른 메뉴 최대 30종, 메뉴별 수량 1~30개, 메뉴 단가 1~200,000원, 배달비 0~20,000원, 최소 주문금액 0~100,000원, 주문 총액 1~1,000,000원. 상품 합계 기준 최소금액 검사. ADR-11 확정. 카트 항목 개수는 카트 잠금/트랜잭션으로 검증. |
@@ -82,7 +82,7 @@ erDiagram
 
 ## 3. 물리 설계 공통 규칙
 
-PK=기본키, FK=외래키, UQ=유일, NN=NOT NULL, CK=CHECK. 아래 타입·길이·기본값은 설계안이며 실제 DDL 적용 전 검증한다. ID BIGINT 생성 방식, 상태 VARCHAR+CHECK, 시간 TIMESTAMPTZ, 정수 금액 BIGINT를 권고한다. 주문번호는 서버에서 생성하고 유일성 보장. 금액 곱셈/덧셈 오버플로 검사 및 업무 상한을 서버에서 검증한다. 날짜는 저장과 표시의 시간대를 구분(KST 화면). 기본 FK 삭제 동작은 RESTRICT/NO ACTION, 거래 데이터와 이력은 보존한다. 교차 행·교차 테이블 업무 제약은 CHECK만으로 해결할 수 없으므로 FK/UQ와 서비스 트랜잭션/조건부 변경을 함께 사용한다. 공개 API에 엔티티를 직접 반환하지 않는다.
+PK=기본키, FK=외래키, UQ=유일, NN=NOT NULL, CK=CHECK. 아래 타입·길이·기본값은 설계안이며 실제 DDL 적용 전 검증한다. BIGINT PK는 PostgreSQL IDENTITY 자동 채번으로 확정하며 V1은 GENERATED ALWAYS AS IDENTITY. 상태 VARCHAR+CHECK, 시간 TIMESTAMPTZ, 정수 금액 BIGINT를 사용한다. 주문번호는 서버에서 생성하고 유일성 보장. 금액 곱셈/덧셈 오버플로 검사 및 업무 상한을 서버에서 검증한다. 날짜는 저장과 표시의 시간대를 구분(KST 화면). 기본 FK 삭제 동작은 RESTRICT/NO ACTION, 거래 데이터와 이력은 보존한다. 교차 행·교차 테이블 업무 제약은 CHECK만으로 해결할 수 없으므로 FK/UQ와 서비스 트랜잭션/조건부 변경을 함께 사용한다. 공개 API에 엔티티를 직접 반환하지 않는다.
 
 ## 4. 테이블 상세
 
@@ -101,7 +101,7 @@ PK=기본키, FK=외래키, UQ=유일, NN=NOT NULL, CK=CHECK. 아래 타입·길
 | deactivated_at | TIMESTAMPTZ | NULL | 비활성 시각 |
 | version | BIGINT | NN, default 0 | 관리자 상태 변경 동시성 |
 
-일반 가입 CUSTOMER 고정. 이메일 정규화(대소문자 등) 서비스 규칙과 DB UQ 일치. 실제 비밀번호·토큰 원문 금지. (role,is_active,id) 관리 조회 인덱스.
+일반 가입 CUSTOMER 고정. 이메일은 앞뒤 공백 제거 및 소문자 정규화 후 유일 저장(사용자 승인 2026-12-24). DB CHECK/UQ로 정규형과 중복을 검증하며 서비스에서도 동일한 규칙을 적용한다. 이메일 형식 및 Unicode 정규화 호환성은 인증 구현 전 검증한다. 실제 비밀번호·토큰 원문 금지. (role,is_active,id) 관리 조회 인덱스.
 
 ### 4.2 refresh_sessions — 인증 세션 (AUTH-02, ADR-01)
 
@@ -162,7 +162,6 @@ PK=기본키, FK=외래키, UQ=유일, NN=NOT NULL, CK=CHECK. 아래 타입·길
 | created_at | TIMESTAMPTZ | NN | 생성 |
 | updated_at | TIMESTAMPTZ | NN | 수정 |
 | deactivated_at | TIMESTAMPTZ | NULL | 비활성 시각 |
-| version | BIGINT | NN, default 0 | 관리자 상태 변경 동시성 |
 
 배달비·최소금액은 초기 생성/시드 때 명시(0 허용). 배정 OWNER에 한해 해당 설정 변경 P0 추가; ADMIN 직접 변경 권한은 후속 확정. 현재 주문 검토에 최신 설정 반영, 기존 주문 값 보존. (is_active,category_id,name,id) 인덱스. 실제 데이터 출처/라이선스는 docs/시드 메타 기록.
 
@@ -185,7 +184,7 @@ PK/UQ로 양방향 최대 1개. 사용자 role=OWNER 및 활성 상태 검증은
 | user_id | BIGINT | NN, FK users.id | 소유 고객 |
 | postal_code | VARCHAR(20) | NULL | 우편번호 |
 | base_address | VARCHAR(255) | NN | 기본 주소 |
-| detail_address | VARCHAR(255) | NULL/NN 확정 필요 | 상세주소 |
+| detail_address | VARCHAR(255) | NULL | 상세주소(기본주소만 충분하면 선택) |
 | provider_ref | VARCHAR(255) | NULL | 업체 제공 식별값 |
 | created_at | TIMESTAMPTZ | NN | 생성 |
 | updated_at | TIMESTAMPTZ | NN | 수정 |
@@ -257,7 +256,7 @@ UQ(cart_id,menu_id), 복합 FK(cart_id,restaurant_id)→carts(id,restaurant_id),
 | restaurant_name_snapshot | VARCHAR(100) | NN | 당시 음식점명 |
 | postal_code_snapshot | VARCHAR(20) | NULL | 당시 우편번호 |
 | base_address_snapshot | VARCHAR(255) | NN | 당시 기본주소 |
-| detail_address_snapshot | VARCHAR(255) | 원본 정책에 맞춤 | 당시 상세주소 |
+| detail_address_snapshot | VARCHAR(255) | NULL | 당시 상세주소(원본 정책과 동일) |
 | subtotal_amount | BIGINT | NN, CK 1~1000000 | 상품 합계 |
 | delivery_fee_snapshot | BIGINT | NN, CK 0~20000 | 당시 배달비 |
 | minimum_order_amount_snapshot | BIGINT | NN, CK 0~100000 | 당시 최소 주문금액 |
@@ -603,7 +602,7 @@ flowchart TD
 5. reviews, management_audit_logs, 추가 제약/인덱스
 6. 환경별 Seed 및 Fixture
 
-실제 SQL·Flyway 버전 번호·PostgreSQL/JPA 타입 호환성 확인은 초기화/구현 단계. 이미 적용된 migration 수정, Local DB 자동 삭제/초기화 금지. 시드 idempotency 및 Test/Local 데이터 분리.
+V1__create_auth_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 5/5 통과, 2026-12-24): users, refresh_sessions, refresh_tokens. 개발 및 통합 DB에는 미적용. 후속 번호 및 PostgreSQL/JPA 타입 호환성은 구현 및 테스트에서 확인한다. 이미 적용된 migration 수정, Local DB 자동 삭제/초기화 금지. 시드 idempotency 및 Test/Local 데이터 분리.
 
 ## 10. 요구사항 연결 및 검증 기준
 
@@ -653,4 +652,4 @@ DBT는 예정 테스트 ID이며 실행·통과 증빙은 아니다. TEST_PLAN�
 | 리뷰 | 본문 선택/최대 1000자, 사유/버전 필수 및 재작성 금지 확정; 사유 노출 범위 검토 |
 | 기술 | 실제 PostgreSQL/JPA 타입·버전, Flyway DDL, 인덱스/경합 테스트 |
 
-API.md에서는 HTTP 엔드포인트·요청/응답·인증·역할·검증·오류·동시성 계약을 설계한다. 음식점별 배달비/최소 주문금액 조회·설정 및 주문 최소금액 검증을 명시하고, 2026-12-24 정합성 검토에서 기존 문서 및 ADR-08~11을 반영했다. 이 파일은 설계 초안이며 DB·테이블을 생성하거나 SQL, 실제 테스트, 외부 PG 연결을 수행하지 않았다. Mermaid 도식과 실제 DDL 호환성은 구현 환경에서 검증한다.
+API.md에서는 HTTP 엔드포인트·요청/응답·인증·역할·검증·오류·동시성 계약을 설계한다. 음식점별 배달비/최소 주문금액 조회·설정 및 주문 최소금액 검증을 명시하고, 2026-12-24 정합성 검토에서 기존 문서 및 ADR-08~11을 반영했다. 이 파일은 설계 기준이며 첫 인증 SQL은 격리 Testcontainers에서 적용·테스트 5/5 통과했다. 개발/통합 DB에는 아직 적용하지 않았다. 나머지 도메인 DB·테이블 및 외부 PG 연결은 미구현이다. Mermaid 도식과 실제 DDL 호환성은 구현 환경에서 검증한다.

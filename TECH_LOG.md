@@ -35,3 +35,13 @@ Mac mini ARM64에서 초기 FE/BE 및 격리된 Docker DB/통합 웹 실행의 �
 - 에이전트 자체의 npm 외부 네트워크 및 Docker Engine/로컬 웹 접속은 제한된다. 사용자 일반 터미널에서 실행한 결과와 에이전트 직접 검증을 구분했다.
 - Windows 앱/Compose, DB 재시작 보존, 전체 서비스 보안, 실제 서비스 기능 및 외부 TEST API 연동은 NOT_RUN.
 - 다음: ERD의 물리 설계 확정, Flyway 인증 관련 테이블부터 생성, 격리 Testcontainers에서 제약 검증 후 개발 DB에 비파괴 마이그레이션 적용.
+
+## 2026-12-24 — V1 인증 스키마 검증
+
+- 기능 범위: AUTH-01~03 / ERD §4.1~4.3 / ADR-08, ADR-11. 승인된 BIGINT IDENTITY, 이메일 정규화/UQ 및 상세주소 선택 정책을 ERD/API에 기록.
+- 브랜치: backend feature/auth-schema (초기화 기준 afcde4f).
+- 파일: V1__create_auth_tables.sql (users, refresh_sessions, refresh_tokens), AuthSchemaIntegrationTest.java.
+- 검증 명령: Java 21 세션에서 ./gradlew test --tests 'com.foodorder.AuthSchemaIntegrationTest'.
+- 결과: 사용자 Mac 일반 터미널 BUILD SUCCESSFUL; 실제 JUnit XML 5 tests, failures 0, errors 0, skipped 0. Flyway V1 적용 로그 확인, 소스와 빌드 리소스 SHA-256 일치.
+- 검증 범위: V1 적용 및 3개 테이블, ID 자동 채번/정규 이메일 유일성, 역할/닉네임 제약, 7일 세션 상한, 회전 토큰 유일성/이전 토큰 동일 세션 참조/해시 유일성.
+- 기존 개발/통합 DB에는 미적용. 토큰 발행·검증, 인증/인가, 동시 갱신 서비스, 모든 실제 API는 미구현/미검증. 적용된 V1 SQL은 변경하지 않고 후속 변경은 새 마이그레이션으로 추가한다.
