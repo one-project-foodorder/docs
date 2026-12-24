@@ -251,7 +251,7 @@ UQ(cart_id,menu_id), 복합 FK(cart_id,restaurant_id)→carts(id,restaurant_id),
 | source_cart_id | BIGINT | NN, FK carts.id | 주문 카트 |
 | source_cart_version | BIGINT | NN | 당시 카트 버전 |
 | creation_request_id | UUID | NN | 제출 식별자 |
-| creation_request_hash | BYTEA | NN 제안 | 정규 요청 충돌 판별 |
+| creation_request_hash | BYTEA | NN, 비어 있지 않은 값 | 정규 요청 충돌 판별 (사용자 승인) |
 | status | VARCHAR(20) | NN, CK §5.1 | 주문 상태 |
 | restaurant_name_snapshot | VARCHAR(100) | NN | 당시 음식점명 |
 | postal_code_snapshot | VARCHAR(20) | NULL | 당시 우편번호 |
@@ -272,8 +272,8 @@ UQ(cart_id,menu_id), 복합 FK(cart_id,restaurant_id)→carts(id,restaurant_id),
 
 - UQ(customer_id,creation_request_id). 같은 키의 다른 요청 다이제스트는 충돌 반환.
 - UQ(id,restaurant_id), 복합 FK(address_id,customer_id)→addresses(id,user_id), (source_cart_id,customer_id)→carts(id,user_id).
-- 동일 (source_cart_id,source_cart_version)의 미종료 주문에 부분 UQ 권고(상태 PENDING~DELIVERING). 이미 종료된 주문의 미확정 결제가 재주문과 충돌하는지는 서비스에서 검증. 동일 키 요청은 새 주문을 만들지 않는다.
-- CK total_amount=subtotal_amount+delivery_fee_snapshot; subtotal_amount>=minimum_order_amount_snapshot. 종료 의사 필드 동시 NULL 또는 유효 값 검사. 종료 의사 확정 시 주문 접수 차단.
+- 동일 (source_cart_id,source_cart_version)의 미종료 주문에 부분 UNIQUE 적용 확정(상태 PENDING~DELIVERING, 사용자 승인). 이미 종료된 주문의 미확정 결제가 재주문과 충돌하는지는 서비스에서 검증. 동일 키 요청은 새 주문을 만들지 않는다.
+- CK total_amount=subtotal_amount+delivery_fee_snapshot; subtotal_amount>=minimum_order_amount_snapshot. 종료 의사 필드 동시 NULL 또는 유효 값 검사. COMPLETED의 completed_at 및 CANCELED/REJECTED의 terminated_at 필수, 그 외 NULL. 종료 의사 확정 시 주문 접수 차단은 서비스 책임.
 - 인덱스(customer_id,created_at DESC,id), (restaurant_id,status,created_at DESC,id), (status,created_at DESC).
 - 원본 주소·배달비·최소금액·메뉴 변경이 기존 주문 금액을 바꾸지 않는다.
 
@@ -307,7 +307,7 @@ UQ(order_id,menu_id), 복합 FK(order_id,restaurant_id)→orders(id,restaurant_i
 | reason_text | VARCHAR(500) | NULL | 제한된 사유 텍스트 |
 | changed_at | TIMESTAMPTZ | NN | 시각 |
 
-(order_id,changed_at,id) 인덱스. 생성은 from_status NULL→PENDING. 전이 및 이력은 같은 TX. 결제 상태만 바뀌는 경우 허위 주문 상태 이력을 추가하지 않는다.
+(order_id,changed_at,id) 인덱스. 생성은 from_status NULL→PENDING. V3 CHECK는 각 이력 행에서 §5.1 허용 전이를 검사한다. 실제 현재 상태·결제·권한 검사와 전이 및 이력은 같은 서비스 TX. 결제 상태만 바뀌는 경우 허위 주문 상태 이력을 추가하지 않는다.
 
 
 ### 4.14 payments — 주문 결제 집약 상태 (PAY-01~02)
@@ -548,7 +548,7 @@ flowchart TD
 | 이메일 중복 | email UQ | 정규화·충돌 응답 |
 | 중복 OWNER 배정 | 양방향 PK/UQ | 역할·활성·통제 배정 |
 | 장바구니 혼합 | 복합 FK, 항목 UQ | 교체 확인, 버전 증가 |
-| 중복 주문 | 고객+제출키 UQ, 동일 카트/버전 미종료 UQ 권고 | 요청 비교, 기존 상태 조회 |
+| 중복 주문 | 고객+제출키 UQ, 동일 카트/버전 미종료 부분 UQ | 요청 비교, 기존 상태 조회 |
 | 단가·금액 조작 | 행 간 금액 CK | 서버 재계산 및 최저금액 검사 |
 | 접수/취소 경합 | orders.version 및 조건부 변경 | 결제·종료 의사와 현재 상태 검사, 이력 동일 TX |
 | 결제 중복 | 주문 UQ, 승인 참조 UQ, 요청 UQ | 기존 시도 상태 선점, 확인 전 재시도 금지 |
@@ -602,7 +602,7 @@ flowchart TD
 5. reviews, management_audit_logs, 추가 제약/인덱스
 6. 환경별 Seed 및 Fixture
 
-V1__create_auth_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 5/5 통과, 2026-12-24): users, refresh_sessions, refresh_tokens. 개발 및 통합 DB에는 미적용. V2__create_restaurant_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 7/7, 전체 회귀 15/15 통과, 2026-12-24): categories, restaurants, restaurant_owners, addresses, menus. V1 체크섬 유지. 개발 및 통합 DB에는 미적용. 후속 번호 및 PostgreSQL/JPA 타입 호환성은 구현 및 테스트에서 확인한다. 이미 적용된 migration 수정, Local DB 자동 삭제/초기화 금지. 시드 idempotency 및 Test/Local 데이터 분리.
+V1__create_auth_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 5/5 통과, 2026-12-24): users, refresh_sessions, refresh_tokens. 개발 및 통합 DB에는 미적용. V2__create_restaurant_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 7/7, 전체 회귀 15/15 통과, 2026-12-24): categories, restaurants, restaurant_owners, addresses, menus. V1 체크섬 유지. 개발 및 통합 DB에는 미적용. V3__create_cart_and_order_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 10/10, 전체 회귀 25/25 통과, 2026-12-24): carts, cart_items, orders, order_items, order_status_history. V1/V2 체크섬 유지. 개발 및 통합 DB에는 미적용. 후속 번호 및 PostgreSQL/JPA 타입 호환성은 구현 및 테스트에서 확인한다. 이미 적용된 migration 수정, Local DB 자동 삭제/초기화 금지. 시드 idempotency 및 Test/Local 데이터 분리.
 
 ## 10. 요구사항 연결 및 검증 기준
 
