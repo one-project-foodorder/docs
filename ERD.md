@@ -602,7 +602,7 @@ flowchart TD
 5. reviews, management_audit_logs, 추가 제약/인덱스
 6. 환경별 Seed 및 Fixture
 
-V1__create_auth_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 5/5 통과, 2026-12-24): users, refresh_sessions, refresh_tokens. 개발 및 통합 DB에는 미적용. 후속 번호 및 PostgreSQL/JPA 타입 호환성은 구현 및 테스트에서 확인한다. 이미 적용된 migration 수정, Local DB 자동 삭제/초기화 금지. 시드 idempotency 및 Test/Local 데이터 분리.
+V1__create_auth_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 5/5 통과, 2026-12-24): users, refresh_sessions, refresh_tokens. 개발 및 통합 DB에는 미적용. V2__create_restaurant_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 7/7, 전체 회귀 15/15 통과, 2026-12-24): categories, restaurants, restaurant_owners, addresses, menus. V1 체크섬 유지. 개발 및 통합 DB에는 미적용. 후속 번호 및 PostgreSQL/JPA 타입 호환성은 구현 및 테스트에서 확인한다. 이미 적용된 migration 수정, Local DB 자동 삭제/초기화 금지. 시드 idempotency 및 Test/Local 데이터 분리.
 
 ## 10. 요구사항 연결 및 검증 기준
 
@@ -652,4 +652,4 @@ DBT는 예정 테스트 ID이며 실행·통과 증빙은 아니다. TEST_PLAN�
 | 리뷰 | 본문 선택/최대 1000자, 사유/버전 필수 및 재작성 금지 확정; 사유 노출 범위 검토 |
 | 기술 | 실제 PostgreSQL/JPA 타입·버전, Flyway DDL, 인덱스/경합 테스트 |
 
-API.md에서는 HTTP 엔드포인트·요청/응답·인증·역할·검증·오류·동시성 계약을 설계한다. 음식점별 배달비/최소 주문금액 조회·설정 및 주문 최소금액 검증을 명시하고, 2026-12-24 정합성 검토에서 기존 문서 및 ADR-08~11을 반영했다. 이 파일은 설계 기준이며 첫 인증 SQL은 격리 Testcontainers에서 적용·테스트 5/5 통과했다. 개발/통합 DB에는 아직 적용하지 않았다. 나머지 도메인 DB·테이블 및 외부 PG 연결은 미구현이다. Mermaid 도식과 실제 DDL 호환성은 구현 환경에서 검증한다.
+API.md에서는 HTTP 엔드포인트·요청/응답·인증·역할·검증·오류·동시성 계약을 설계한다. 음식점별 배달비/최소 주문금액 조회·설정 및 주문 최소금액 검증을 명시하고, 2026-12-24 정합성 검토에서 기존 문서 및 ADR-08~11을 반영했다. 이 파일은 설계 기준이며 첫 인증 SQL은 격리 Testcontainers에서 적용·테스트 5/5 통과했다. 개발/통합 DB에는 아직 적용하지 않았다. V2 음식점 관련 SQL도 격리 Testcontainers 적용·테스트 7/7 및 전체 회귀 15/15 통과했다. 나머지 도메인 DB·테이블 및 외부 PG 연결은 미구현이다. Mermaid 도식과 실제 DDL 호환성은 구현 환경에서 검증한다.

@@ -45,3 +45,12 @@ Mac mini ARM64에서 초기 FE/BE 및 격리된 Docker DB/통합 웹 실행의 �
 - 결과: 사용자 Mac 일반 터미널 BUILD SUCCESSFUL; 실제 JUnit XML 5 tests, failures 0, errors 0, skipped 0. Flyway V1 적용 로그 확인, 소스와 빌드 리소스 SHA-256 일치.
 - 검증 범위: V1 적용 및 3개 테이블, ID 자동 채번/정규 이메일 유일성, 역할/닉네임 제약, 7일 세션 상한, 회전 토큰 유일성/이전 토큰 동일 세션 참조/해시 유일성.
 - 기존 개발/통합 DB에는 미적용. 토큰 발행·검증, 인증/인가, 동시 갱신 서비스, 모든 실제 API는 미구현/미검증. 적용된 V1 SQL은 변경하지 않고 후속 변경은 새 마이그레이션으로 추가한다.
+
+## 2026-12-24 — V2 음식점·메뉴·주소 스키마 검증
+
+- 범위: ERD §4.4~4.8, REST-01~02/MENU-01/AUTH-03/OWN-02~03/ADDR-01. 작업 브랜치 backend feature/restaurant-schema, develop 기준 357785e.
+- 파일: V2__create_restaurant_tables.sql, RestaurantSchemaIntegrationTest.java. V2의 5개 테이블 44개 컬럼과 ERD 일치, V1 SHA-256 유지 및 V2 빌드 리소스 일치.
+- 검증: Mac 일반 터미널 Java 21에서 ./gradlew test, BUILD SUCCESSFUL (11초). 실제 JUnit XML 전체 15개(기존 8개, 신규 7개) 통과, 실패/오류/건너뜀 0개.
+- V2 검증: V1/V2 적용 순서 및 8개 테이블, 카테고리 유일/표시 순서, 음식점 필수 카테고리/금액 범위, OWNER 1:1, 주소 상세 선택/FK, 메뉴 가격·상태 및 복합 참조용 유일 제약.
+- 기존 개발/통합 DB에 V1/V2 미적용. OWNER 역할·활성 검증, 주소 소유권, 공개 규칙, 메뉴 판매 가능 여부 및 서비스 API는 후속 구현 영역이다.
+- 다음: V3 카트/주문 스냅샷, 복합 FK, 중복 제출·진행 주문 유일성 및 상태 제약을 별도 기능 단위로 작성·검증한다.
