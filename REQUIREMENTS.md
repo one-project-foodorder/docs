@@ -22,10 +22,10 @@
 | 항목 | 결정 |
 |---|---|
 | 프론트엔드 | React, TypeScript, Vite, React Router, Axios, Tailwind CSS, shadcn/ui |
-| 백엔드 | Java 21 LTS, Spring Boot, Spring Web, Spring Data JPA, Spring Security, JWT, Bean Validation, Flyway, OpenAPI, Actuator, Gradle Wrapper |
-| DB | PostgreSQL, DBeaver |
+| 백엔드 | Java 21 LTS, Spring Boot 4.2.x, Spring Web, Spring Data JPA, Spring Security, JWT, Bean Validation, Flyway, OpenAPI, Actuator, Gradle Wrapper |
+| DB | PostgreSQL 18, DBeaver |
 | 구조 | 모듈형 모놀리식, REST/JSON, Multi-repo |
-| 실행 | 개발 중 FE/BE 로컬 실행 및 DB Docker, 통합 검증 시 Docker Compose |
+| 실행 | 개발 중 FE/BE 로컬 실행 및 DB Docker, 통합 검증 시 Docker Compose + Caddy |
 | 환경 | Windows 및 Mac mini ARM64 기본 환경 검증 완료; Local/Test 우선 구성 |
 | Git | Public Organization, 4개 초기 저장소, main/develop/작업 브랜치, Issue/PR, Conventional Commits |
 | AI | ChatGPT 설계, Codex 모듈 단위 개발/검증, AGENTS.md 및 필요한 Skills |
@@ -33,7 +33,7 @@
 | 외부 API | 초기부터 주소 검색 및 결제 테스트 API 연동 추진; 제공업체와 이용 조건은 별도 확정 |
 | 데이터 | 허용된 공공데이터 + 가상 데이터; 개발 Seed 및 테스트 데이터 분리; 사용 허용 이미지 및 AI 생성 이미지 |
 
-정확한 라이브러리 버전/호환성은 프로젝트 초기화 시 확인하고 버전 및 의존성 잠금 파일을 기록한다. Windows에서 Java 21, Node.js 24, Docker 및 Compose 실행을 확인했다. 기존 시스템 기본 Java 설정은 변경하지 않았으며 JDK 21은 프로젝트별로 지정한다. Mac mini는 ARM64이며 Node.js 24.24.0/npm 11.21.3, Java 21.0.12.1 직접 실행 및 저장소 Clone/로컬 접근 확인 완료. 프로젝트별 버전 고정과 실제 앱 통합 실행은 미검증이다.
+정확한 라이브러리 버전/호환성은 프로젝트 초기화 시 확인하고 버전 및 의존성 잠금 파일을 기록한다. Windows에서 Java 21, Node.js 24, Docker 및 Compose 실행을 확인했다. 기존 시스템 기본 Java 설정은 변경하지 않았으며 JDK 21은 프로젝트별로 지정한다. Mac mini는 ARM64이며 Node.js 24.24.0/npm 11.21.3, Java 21.0.12.1 직접 실행 및 저장소 Clone/로컬 접근 확인 완료. Node.js 24.24.0 및 Java 21 Toolchain 설정 파일 작성 완료. ADR-12에 따라 Spring Boot 4.2.x, JUnit 6, com.foodorder, PostgreSQL 18, Caddy 및 로컬 포트를 확정했다. 실제 Gradle/앱/Compose 통합 실행은 미검증이다.
 
 ## 3. 사용자 및 권한
 
@@ -132,7 +132,7 @@ PENDING 주문을 결제 완료 전에 OWNER에게 접수 가능 상태로 노�
 | NFR-06 | 관측성 | 요청 단위 오류 추적, 건강 상태 확인, 개인·민감값 없는 로그; 정식 모니터링은 후속 주차 |
 | NFR-07 | 사용성 | 화면 크기 대응, 키보드 사용 기본 보장, 입력/실패/로딩/성공 안내; 관리자 권한에 맞는 UI |
 | NFR-08 | 성능 | MVP에서 정량 목표를 임의로 보장하지 않음; 기준선(데이터 규모, 환경, 응답 시간)을 측정하고 실험 전후 동일 조건으로 비교 |
-| NFR-09 | 테스트 | JUnit/Spring 테스트, Postman 및 브라우저 핵심 시나리오, 통합 Compose; 도구 추가는 호환성 및 필요에 따라 결정 |
+| NFR-09 | 테스트 | JUnit 6/Spring 테스트, Postman 및 브라우저 핵심 시나리오, 통합 Compose; 도구 추가는 호환성 및 필요에 따라 결정 |
 | NFR-10 | 운영 제약 | 로컬/테스트 환경에서만 외부 테스트 API 사용; 비용 발생 서비스 및 운영 배포는 사용자 승인; 무허가 외부 서비스 보안·부하 검사 금지 |
 
 ## 7. 데이터 및 연동 요구사항

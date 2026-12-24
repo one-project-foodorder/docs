@@ -15,10 +15,10 @@ FoodOrder의 핵심 사용자 주문 흐름이 실제 연결된 서비스로 정
 
 | ID | 확정 사항 | 실행 기준 |
 |---|---|---|
-| TP-D01 | JUnit/Spring 통합·Postman 검증 + 브라우저 핵심 흐름 수동 테스트 우선 | P0 브라우저 자동화(Playwright 등)는 기본 필수로 도입하지 않는다. 자동화가 도움이 되는 경우 P0 이후 별도 판단 |
+| TP-D01 | JUnit 6/Spring 통합·Postman 검증 + 브라우저 핵심 흐름 수동 테스트 우선 | P0 브라우저 자동화(Playwright 등)는 기본 필수로 도입하지 않는다. 자동화가 도움이 되는 경우 P0 이후 별도 판단 |
 | TP-D02 | Testcontainers + PostgreSQL 자동 DB 통합 테스트 | 개발(Local) DB와 완전히 분리. 실제 PostgreSQL 제약 및 Flyway, TX, 동시성 검증. 버전/라이브러리 호환·Windows Docker Desktop 동작 확인 후 구현 |
 
-JUnit/Spring 테스트, Postman, 브라우저, PostgreSQL, Docker Compose는 기존 합의의 도구 및 실행 환경을 유지한다. Testcontainers는 사용자가 선택한 신규 테스트 의존성이며 설치/실행/호환성 검증은 아직 하지 않았다. 기존 여덟 문서는 이번 문서 작성에서 변경하지 않고, 이전 자동 DB 환경 후보가 충돌할 경우 TP-D02를 적용한다.
+ADR-12에 따라 Spring Boot 4.2.x 및 JUnit 6을 사용한다. 기존 JUnit 5 계획을 대체하고 Postman, 브라우저, PostgreSQL 18, Docker Compose 및 기존 테스트 범위를 유지한다. Testcontainers는 사용자가 선택한 신규 테스트 의존성이며 설치/실행/호환성 검증은 아직 하지 않았다. 이전 자동 DB 환경 후보가 충돌할 경우 TP-D02를 적용한다.
 
 ### 1.2 적용할 확정 정책
 
@@ -26,7 +26,7 @@ JUnit/Spring 테스트, Postman, 브라우저, PostgreSQL, Docker Compose는 기
 |---|---|
 | ADR-01/ AP-D02 | Access Token 15분, Refresh 세션 최초 로그인 기준 최대 7일. 새로고침 시 유효 세션 복구, 회전으로 절대 만료 미연장 |
 | ADR-02/04 | OWNER↔음식점 현재 배정 1:1, 다른 음식점 관리 불가 |
-| ADR-03 | Docker Compose 동일 오리진 프록시 |
+| ADR-03 | Docker Compose 동일 오리진 Caddy 프록시(ADR-12) |
 | ADR-05 | 대표 카테고리 한 개 |
 | ADR-06/AP-D03 | 음식점별 배달비/최소 주문금액 설정, 상품 합계 기준 최소금액 검사, 주문 당시 금액 스냅샷 |
 | ADR-07/AP-D04 | 별점 1~5 필수, 본문 선택, 삭제 후 해당 주문의 리뷰 재작성 불가 |
@@ -42,7 +42,7 @@ JUnit/Spring 테스트, Postman, 브라우저, PostgreSQL, Docker Compose는 기
 
 | 레벨 | 목적 | 실행 도구/환경 | 대표 검증 |
 |---|---|---|---|
-| UNIT | 비즈니스 순수 로직 | JUnit 5, 필요한 mock | 가격 계산·최소금액·상태 전이·리뷰 규칙 |
+| UNIT | 비즈니스 순수 로직 | JUnit 6, 필요한 mock | 가격 계산·최소금액·상태 전이·리뷰 규칙 |
 | SPRING | 컨트롤러, 인증 및 서비스 연결 | Spring 테스트, MockMvc 등 적합 도구(구체 호환성 확인) | JSON 입력·역할/소유권·오류 |
 | DB-INT | 실제 PostgreSQL DB 동작 | Testcontainers PostgreSQL + Flyway + JPA | 유일/FK/CHECK, 롤백, 경합, 스냅샷 및 이력 |
 | ADAPTER-MOCK | 실패/타임아웃/외부 성공 후 내부 실패 재현 | 테스트용 어댑터/대역 + Test DB | 결제 미확정·조회·보정·중복 방지 |
@@ -52,7 +52,7 @@ JUnit/Spring 테스트, Postman, 브라우저, PostgreSQL, Docker Compose는 기
 | ENV | 재현성 및 데이터 보존 | Docker Desktop, Compose, DBeaver/허용된 읽기 검증 | Local 및 동일 오리진 Compose, DB 재시작 |
 | REGRESSION | 기존 핵심 흐름 유지 | 위 레벨의 재실행 | 기능 PR/통합 안정화/후속 실험 전후 |
 
-Testcontainers의 실제 구동과 PostgreSQL 이미지/Java·Spring 호환성은 초기화 시 검증한다. 자동 DB 테스트에서 지원되는 운영 환경이면 운영용과 같은 PostgreSQL 주요 버전 사용을 권고하지만 정확한 버전은 아직 확정하지 않았다. Docker Desktop 연결 실패 시 결과를 BLOCKED로 기록하고 설정을 해결한다. Local DB를 대신 연결해 자동 삭제/초기화하지 않는다.
+Testcontainers의 실제 구동과 PostgreSQL 이미지/Java·Spring 호환성은 초기화 시 검증한다. 자동 DB 테스트는 개발용 PostgreSQL 18과 같은 주요 버전을 목표로 하며 호환되는 정확한 이미지 태그는 초기화 시 검증·고정한다. Docker Desktop 연결 실패 시 결과를 BLOCKED로 기록하고 설정을 해결한다. Local DB를 대신 연결해 자동 삭제/초기화하지 않는다.
 
 ### 2.2 환경 구분
 

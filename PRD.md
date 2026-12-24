@@ -112,7 +112,7 @@ Spring Boot (모듈형 모놀리식) ---- 외부 주소 검색 API
 - 개발: FE/BE 직접 실행, PostgreSQL Docker.
 - 통합: 전체 Docker Compose, 환경별 설정과 데이터 보존 검증.
 - Local/Test부터 준비. Staging/Production은 추후 학습 진도·비용 검토 후 확장.
-- Windows는 준비 완료. Mac mini ARM64, Node.js 24.24.0 및 Java 21.0.12.1 직접 실행 확인; 동일 런타임 계열, Gradle Wrapper와 lockfile/Docker 이미지로 재현성을 높인다.
+- Windows는 준비 완료. Mac mini ARM64, Node.js 24.24.0 및 Java 21.0.12.1 직접 실행 확인; Node.js 24.24.0 및 Java 21 Toolchain 설정 파일 작성 완료. Gradle Wrapper와 lockfile/Docker 이미지로 재현성을 높인다. ADR-12: Spring Boot 4.2.x/JUnit 6, Caddy, PostgreSQL 18, com.foodorder 및 로컬 포트 확정.
 - Public GitHub Organization + Multi-repo: frontend/backend/infra/docs, AI는 독립 서비스 필요 시 추가. 실제 Organization: one-project-foodorder, 4개 Public 저장소 생성 완료(2026-12-24).
 - ChatGPT로 기획·분석, Codex로 모듈 개발·검증. Issue → 기능 브랜치 → 코드/테스트 → 리뷰/PR → develop → 검증 후 main. 중요 변경은 사용자의 승인을 받아 진행한다.
 - 프로그램/문서에서 실제 비밀 값이나 카드 데이터 사용 금지. .env.example은 자리표시자만 포함한다. 작업 단위와 결과를 기록한다.
@@ -171,7 +171,7 @@ Spring Boot (모듈형 모놀리식) ---- 외부 주소 검색 API
 | AI 생성 코드 신뢰성 | 구현 변경 diff, 테스트 및 레거시 영향 검토, 승인 규칙 적용 |
 | 많은 기술 도입으로 학습 목표 분산 | 소규모 실험과 측정 후 채택/보류 판단 |
 
-미결정 사항: 브랜드, 주소·공공데이터·결제 업체, 인증/계정 발급·금액·상태·리뷰 세부 정책, 정확한 기술 버전, 데이터 규모·테스트 기준선. REQUIREMENTS.md §9에 추적하며 실제 구현 전에 각 영역을 확정한다.
+미결정 사항: 브랜드, 주소·공공데이터·결제 업체, 인증/계정 발급·금액·상태·리뷰 세부 정책, 정확한 라이브러리 패치·이미지 태그, 데이터 규모·테스트 기준선. REQUIREMENTS.md §9에 추적하며 실제 구현 전에 각 영역을 확정한다.
 
 ## 11. 다음 설계 작업
 
