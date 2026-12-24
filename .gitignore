@@ -1,0 +1,13 @@
+# Local configuration / sensitive material
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.log
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
