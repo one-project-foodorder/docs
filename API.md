@@ -5,7 +5,7 @@
 - 버전: v0.1 (구현 전 API 계약 설계안)
 - 기준: [REQUIREMENTS.md](REQUIREMENTS.md), [PRD.md](PRD.md), [FEATURES.md](FEATURES.md), [USER_FLOW.md](USER_FLOW.md), [ARCHITECTURE.md](ARCHITECTURE.md), [ERD.md](ERD.md)
 - 후속: UI_DESIGN.md, TEST_PLAN.md, OpenAPI 및 Postman 컬렉션
-- 상태: STEP 1~10과 ADR-01~07 유지. 이 문서는 내부 API 설계이며 실제 서버/외부 제공자 연동 완료를 뜻하지 않는다. 새 사용자 결정은 §2에 추적한다.
+- 상태: STEP 1~10과 ADR-01~11 적용. 이 문서는 내부 API 설계이며 실제 서버/외부 제공자 연동 완료를 뜻하지 않는다. 새 사용자 결정은 §2에 추적한다.
 
 ## 1. 범위 및 기본 규칙
 
@@ -43,16 +43,19 @@
 | AP-D03 | 최소 주문금액 | 사용자 확정: 배달비 제외 상품 합계(subtotalAmount)와 비교. subtotalAmount >= minimumOrderAmount일 때 최소금액 조건 충족 |
 | AP-D04 | 리뷰 본문 | 사용자 확정: 별점 1~5 정수 필수, 리뷰 본문은 선택. 삭제 후 재작성 불가(ADR-07) 유지 |
 | AP-D05 | 외부 제공자 | 사용자 확정: 현재 업체 독립 내부 계약 작성, 실제 연동 전에 공식 이용/테스트 조건을 조사하고 주소 검색·PG 업체 선정. 업체 자체는 아직 미확정 |
+| AP-D06 | 수정 화면 상세 조회 | 사용자 확정: 기존 A01~A55 유지, A56(OWNER 메뉴 상세), A57(CUSTOMER 본인 리뷰 상세) 추가; 총 57개 HTTP API. |
 
 ### 2.3 기타 구현 전 확정 사항
 
-- 계정 발급/배정은 통제된 개발 시드 절차 유지. 미배정 OWNER는 관리 요청 차단. 미배정/비활성 OWNER의 음식점 신규 주문 차단 권고(주문 처리 불가능 방지), 최종 운영 정책 사용자 검토.
-- 메뉴 수량 1~99, 같은 카트 최대 100개 서로 다른 항목, 메뉴 단가 1~10,000,000원, 음식점 배달비/최소금액 0~1,000,000,000원, 주문 총액 1~1,000,000,000원을 물리 계약 후보로 권고한다. 과도한 가격/수량 및 정수 오버플로 방지 목적. 확정값은 ERD·DTO·CHECK·테스트에서 동일해야 한다.
+- 계정 발급/배정은 통제된 개발 시드 절차 유지. 미배정 OWNER는 관리 요청 차단. 미배정/비활성 OWNER의 음식점 신규 주문 차단 확정(ADR-10).
+- ADR-11 확정: 카트 서로 다른 메뉴 최대 30종, 메뉴별 수량 1~30개, 메뉴 단가 1~200,000원, 배달비 0~20,000원, 최소 주문금액 0~100,000원, 주문 총액 1~1,000,000원. 서버·ERD·DTO·CHECK/트랜잭션·테스트 동일 적용. PG 업체 상한이 더 낮으면 연동 전 승인받아 조정한다.
 - 이메일 최대 254자 및 서비스 내 이메일 소문자 정규화 제안, 비밀번호 8~64자(선택한 해시의 내부 바이트 제한 검증, 잘라내지 않음), 닉네임 2~30자, 메뉴명 1~100자, 설명 1000자 이하, 이미지 URL 2048자 이하 허용 출처의 HTTPS 참조.
 - 주소 기본 255자, 상세 255자, 우편번호 20자. 주소 검색 제공자 계약에 맞춰 조정. 상세주소는 기본주소만으로 사용 가능한 주소일 때 빈 값 허용 권고.
-- 회원·음식점 비활성화는 진행 중 주문/확인 필요 결제와 충돌 시 거절 권고. 로그아웃/비활성·배정 변경의 동시 요청은 서비스에서 검증.
+- 회원·음식점 비활성화는 진행 중 주문/확인 필요 결제와 충돌 시 거절(ADR-10). 로그아웃/비활성·배정 변경의 동시 요청은 서비스에서 검증.
 - OWNER는 배달비·최소금액 설정만 P0 추가. 전체 음식점 정보 수정, 이미지 업로드, 고급 통계, 소셜 로그인은 P1.
 - PG 승인 유효시간·거래 식별자/웹훅·오류 매핑·복구 주기, 주소 검색의 검증 가능한 후보 식별자는 실제 계약 확인 전 미확정.
+
+ADR-08~11의 확정 사항은 ARCHITECTURE §2.1.1을 따른다. A24/A27~29/A31/A35의 클라이언트 멱등키는 ERD idempotency_requests에 저장하며 PG 내부 시도와 분리한다.
 
 ## 3. 공통 응답 계약
 
@@ -107,11 +110,11 @@ fields는 필드 오류가 있을 때만 제공. 오류는 제어용 안정적�
 
 | HTTP | code | 대표 reason / 처리 |
 |---|---|---|
-| 400 | VALIDATION_ERROR | INVALID_FIELD, INVALID_SORT, INVALID_PAGE, INVALID_QUANTITY, AMOUNT_OUT_OF_RANGE, INVALID_REQUEST_KEY |
+| 400 | VALIDATION_ERROR | INVALID_FIELD, INVALID_SORT, INVALID_PAGE, INVALID_QUANTITY, AMOUNT_OUT_OF_RANGE, PREVIEW_TOKEN_INVALID, INVALID_REQUEST_KEY |
 | 401 | UNAUTHENTICATED | LOGIN_FAILED, TOKEN_EXPIRED, TOKEN_INVALID, REFRESH_EXPIRED, SESSION_REVOKED |
 | 403 | FORBIDDEN | ROLE_NOT_ALLOWED, ACCOUNT_INACTIVE, OWNER_NOT_ASSIGNED, CSRF_INVALID |
 | 404 | NOT_FOUND | RESOURCE_NOT_FOUND(타인/미배정 소유 리소스 포함) |
-| 409 | CONFLICT | EMAIL_DUPLICATE, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, CART_RESTAURANT_CONFLICT, CART_EMPTY, MENU_UNAVAILABLE, PRICE_CHANGED, MINIMUM_ORDER_NOT_MET, ORDER_STATE_CONFLICT, PAYMENT_STATE_CONFLICT, REVIEW_ALREADY_EXISTS, ACTIVE_ORDER_EXISTS |
+| 409 | CONFLICT | EMAIL_DUPLICATE, VERSION_CONFLICT, IDEMPOTENCY_CONFLICT, CART_RESTAURANT_CONFLICT, CART_EMPTY, CART_ITEM_LIMIT_EXCEEDED, ORDER_AMOUNT_LIMIT_EXCEEDED, RESTAURANT_NOT_ORDERABLE, MENU_UNAVAILABLE, PRICE_CHANGED, MINIMUM_ORDER_NOT_MET, ORDER_STATE_CONFLICT, PAYMENT_STATE_CONFLICT, REVIEW_ALREADY_EXISTS, ACTIVE_ORDER_EXISTS |
 | 422 | EXTERNAL_FAILURE | PG_DECLINED 등 확인된 테스트 PG 명시 실패(상태값도 별도 조회 가능) |
 | 429 | RATE_LIMITED | LOGIN_RATE_LIMIT, SEARCH_RATE_LIMIT 등 제한 적용 시. 구체 제한은 보안/업체 계약 후 확정 |
 | 502/503 | EXTERNAL_FAILURE | ADDRESS_PROVIDER_ERROR, PG_UNAVAILABLE. 승인 결과가 불명확하면 이 코드로 실패 확정하지 않음 |
@@ -125,12 +128,12 @@ PG 명시 승인 거절은 FAILED를 기록했을 때 422와 명시 실패 사�
 | 헤더 | 적용 | 규칙 |
 |---|---|---|
 | Authorization: Bearer (Access Token) | 보호 API | 사용자·세션·역할·소유권·활성 검사. 공개 GET은 생략 가능(보낸 잘못된 토큰을 무시하지 않음) |
-| Cookie | refresh/logout 등 | Refresh Token HttpOnly 쿠키 권고, 원문 응답 JSON 없음 |
+| Cookie | refresh/logout 등 | Refresh Token HttpOnly 쿠키 확정, 원문 응답 JSON 없음 |
 | X-CSRF-Token | 쿠키로 사용자 상태를 변경하는 인증 API | same-origin Origin 검증과 CSRF token 검증; 구체 bootstrap 아래 |
-| Idempotency-Key: UUID | 주문 생성, 결제 시작/승인, 고객 취소, OWNER 거절 등 외부 효과 작업 | 논리 요청별 키. 동일 키·동일 입력은 기존 결과/진행 상태, 같은 키 다른 입력은 409; 승인 타임아웃은 조회 우선 |
+| Idempotency-Key: UUID | 주문 생성, 결제 시작/승인/보정, 고객 취소, OWNER 거절 등 외부 효과 작업 | 논리 요청별 키. 동일 키·동일 입력은 기존 결과/진행 상태, 같은 키 다른 입력은 409; 승인 타임아웃은 조회 우선 |
 | expectedVersion | 장바구니/주문/OWNER 설정 및 메뉴 변경·관리 변경(지원 시) | JSON 본문 문자열 또는 명시 query, 현재 버전 검사 및 충돌 시 409. 별도 버전이 없는 리소스는 §4~11 정책 적용 |
 
-서버가 Idempotency-Key를 고객/작업 범위로 묶고 승인·취소 진행 시도와 주문 참조를 영속화하는 방법은 ERD 보완 필요. 모든 쓰기 API에 단순 자동 재시도를 적용하지 않는다. 주문 요청은 orders.creation_request_id 및 정규 요청 해시와 연결. payment_attempts.request_id는 서버의 외부 호출 시도 ID와 클라이언트 재전송 식별자를 구별할 수 있어야 하며 주문 취소/종료 의사 요청의 키 저장 범위도 최종 ERD에 명시한다.
+서버는 actor/operation/client_key 유일 제약 및 요청 해시를 idempotency_requests에 영속화한다(ADR-09). 모든 쓰기 API에 단순 자동 재시도를 적용하지 않는다. 주문 요청은 orders.creation_request_id 및 정규 요청 해시와 연결하며 payment_attempts.idempotency_request_id는 내부 호출 ID와 별도로 논리 요청을 참조한다. 동일 키/동일 입력 재전송은 소유권·해시 검증 후 기존 결과 조회만 수행한다.
 
 ## 4. API 상세 — 인증 및 사용자
 
@@ -153,10 +156,10 @@ PG 명시 승인 거절은 FAILED를 기록했을 때 422와 명시 실패 사�
 - AP-D02 확정: Access Token의 유효기간은 발급 시점 기준 15분(900초). Refresh 세션은 최초 로그인부터 최대 7일(604800초), 회전/새로고침으로 절대 만료시간을 연장하지 않는다. 갱신 세션 만료 또는 폐기 시 재로그인이 필요하다.
 
 - AuthResult는 accessToken 및 accessTokenExpiresInSeconds와 현재 사용자 공개 필드만 반환하고 Cache-Control: no-store를 적용하는 안.
-- Refresh Token은 HttpOnly 쿠키에만 저장하고 서버는 갱신 세션/회전 토큰 해시 보관 권고. 운영 HTTPS Secure 등 쿠키 속성 및 로컬 TLS/HTTP 개발 예외를 확정. Path·SameSite·CSRF·CORS/Origin 허용 목록을 함께 검토한다.
+- Refresh Token은 HttpOnly 쿠키에만 저장하고 서버는 갱신 세션/회전 토큰 해시를 보관한다(ADR-08). Access는 메모리에만 보관한다. 운영 HTTPS Secure 등 쿠키 속성 및 로컬 TLS/HTTP 개발 예외를 확정. Path·SameSite·CSRF·CORS/Origin 허용 목록을 함께 검토한다.
 - GET /auth/csrf의 토큰은 세션 또는 보호된 사전 인증 상태와 묶고 POST login/refresh/logout에서 헤더·세션/쿠키와 대조한다. 구체 token 전달 및 초기화/갱신은 보안 테스트에서 확인한다.
 - 새로고침에서 갱신 시도 1회로 보호 화면 진입을 판단. 다수 401로 인한 refresh 호출은 클라이언트에서 합치고 서버 회전 경합을 제어한다. 갱신 실패 시 재로그인. 주문/결제 변경 요청은 자동 반복하지 않고 동일 키/기존 상태를 확인한다.
-- 기존 Access Token 즉시 폐기 방법은 세션 상태 검사 권고. 계정 비활성 시 유효한 토큰도 차단. 세션 폐기 및 회전 재사용 탐지 정책은 테스트와 함께 확정한다.
+- 보호 요청마다 JWT 세션 식별자 및 세션 활성·만료·폐기 상태를 검사하여 기존 Access도 즉시 차단한다(ADR-08). 계정 비활성 시 유효한 토큰도 차단. 세션 폐기 및 회전 재사용 탐지 정책은 테스트와 함께 확정한다.
 
 ## 5. API 상세 — 고객 주소 / 음식점 공개 탐색
 
@@ -188,8 +191,8 @@ PG 명시 승인 거절은 FAILED를 기록했을 때 422와 명시 실패 사�
 | A20 | PATCH /cart/items/{itemId} | C | quantity,expectedVersion | 200 Cart | 본인, 현재 버전·판매 가능, 수량 검증 |
 | A21 | DELETE /cart/items/{itemId} | C | expectedVersion query | 200 Cart | 본인·버전; 품절/비활성도 삭제 가능 |
 | A22 | DELETE /cart/items | C | expectedVersion query | 200 Cart | 전체 항목 삭제 및 빈 카트; 버전 검증 |
-| A23 | POST /orders/preview | C | addressId,cartVersion | 200 OrderPreview | 본인/유효 주소·장바구니, 모든 품절/수량/최소금액 최신 검사; 주문·결제 생성 없음 |
-| A24 | POST /orders | C | addressId,cartVersion,previewToken + Idempotency-Key | 201 OrderDetail(최초), 200 기존 주문 | 같은 키 동일 요청, 카트·주소·메뉴·금액 재검증; 충돌/변동/최소금액 미달 409 |
+| A23 | POST /orders/preview | C | addressId,cartVersion | 200 OrderPreview | 본인/유효 주소·장바구니, 모든 품절/수량/최소금액/총액 상한/활성 배정 OWNER 최신 검사; 주문·결제 생성 없음 |
+| A24 | POST /orders | C | addressId,cartVersion,previewToken + Idempotency-Key | 201 OrderDetail(최초), 200 기존 주문 | 같은 키 동일 요청, 카트·주소·메뉴·금액 재검증; 충돌/변동/최소금액 미달/총액 초과/주문 불가 409 |
 | A25 | GET /orders | C | status?,page?,size? | 200 Page(OrderSummary) | 본인 주문만, 최신순 |
 | A26 | GET /orders/{orderId} | C | 없음 | 200 OrderDetail | 본인, 스냅샷/현재 주문·결제 상태, 리뷰 가능 여부 |
 | A27 | POST /orders/{orderId}/cancel | C | expectedVersion,reason? + Idempotency-Key | 200 또는 202 OrderDetail | 본인 PENDING, 현재 상태 및 승인/취소 의사 검사, 접수 경합 409; §8 |
@@ -200,12 +203,12 @@ PG 명시 승인 거절은 FAILED를 기록했을 때 422와 명시 실패 사�
 
 - GET /cart에 카트 행이 없다면 id:null, version:"0", restaurant:null, items:[]의 빈 표현을 반환한다. 최초 추가에서 expectedVersion "0"을 적용하며 생성 및 동시 요청은 users별 carts 유일성과 트랜잭션으로 보호한다.
 - 타 음식점 요청시 replaceRestaurant=false 또는 생략은 409 CART_RESTAURANT_CONFLICT. 사용자 확인 후 같은 최신 버전으로 replaceRestaurant=true를 보내면 서버가 기존 항목 삭제·음식점 변경·신규 항목 추가를 한 TX로 수행한다. 반드시 소유·유효 수량·판매 가능 상태를 재검증하고, 실패하면 기존 카트 유지.
-- Cart 응답에서 현재 예상 subtotalAmount, deliveryFee, minimumOrderAmount, estimatedTotal, meetsMinimum, canCheckout, unavailableItems를 반환한다. AP-D03 확정: meetsMinimum은 subtotalAmount >= minimumOrderAmount로 판정하며 배달비는 이 비교에 포함하지 않는다. estimatedTotal = subtotalAmount + deliveryFee이다. 카트에는 품절된 기존 항목이 남을 수 있어 표시하되 주문을 차단하고 삭제 가능. 최소금액이 충족되지 않아도 카트 자체에 담는 것은 허용한다.
+- Cart 응답에서 현재 예상 subtotalAmount, deliveryFee, minimumOrderAmount, estimatedTotal, meetsMinimum, canCheckout, unavailableItems를 반환한다. AP-D03 확정: meetsMinimum은 subtotalAmount >= minimumOrderAmount로 판정하며 배달비는 이 비교에 포함하지 않는다. estimatedTotal = subtotalAmount + deliveryFee이다. 카트에는 품절된 기존 항목이 남을 수 있어 표시하되 주문을 차단하고 삭제 가능. 최소금액 미달 또는 총액 100만원 초과인 카트도 기존 항목 삭제·수정 가능하며 canCheckout=false. 카트 30종 초과는 409 CART_ITEM_LIMIT_EXCEEDED, 메뉴별 합산 수량 30 초과는 400 INVALID_QUANTITY.
 - 모든 변경은 상위 cart.version을 갱신하고, 이전 버전과 충돌하면 409 VERSION_CONFLICT. 최신 카트 다시 조회 후 사용자 확인. 다른 작업의 결과로 카트가 이미 비어 있는 동시 삭제는 정책에 따라 최신 상태를 반환하거나 충돌로 안내한다.
 
 ### 6.2 주문 미리보기와 확정 금액
 
-AP-D03 확정: 상품 합계(subtotalAmount)는 메뉴 단가×수량의 합이며 최소 주문금액은 상품 합계만으로 비교한다. 배달비를 더해 최소금액을 충족시키는 것은 허용되지 않는다. 총액은 상품 합계+배달비. 예: 상품 14,000원, 배달비 2,000원, 최소금액 15,000원인 경우 총액 16,000원이더라도 주문 생성은 거절한다.
+AP-D03 확정: 상품 합계(subtotalAmount)는 메뉴 단가×수량의 합이며 최소 주문금액은 상품 합계만으로 비교한다. 배달비를 더해 최소금액을 충족시키는 것은 허용되지 않는다. 총액은 상품 합계+배달비이며 100만원 이하. 미배정/비활성 OWNER 음식점 신규 주문 차단(409 RESTAURANT_NOT_ORDERABLE, canCheckout=false), 총액 초과는 409 ORDER_AMOUNT_LIMIT_EXCEEDED. 예: 상품 14,000원, 배달비 2,000원, 최소금액 15,000원인 경우 총액 16,000원이더라도 주문 생성은 거절한다.
 
 예시 POST /api/orders/preview 요청:
 
@@ -234,9 +237,9 @@ AP-D03 확정: 상품 합계(subtotalAmount)는 메뉴 단가×수량의 합이�
 }
 ```
 
-previewToken은 주문 금액을 클라이언트가 임의 확정하지 못하도록 서버가 발급하는 서명된 짧은 유효 확인 참조 또는 서버 저장 참조 권고. 고객/카트/버전/주소(내용 또는 변경 버전)/메뉴 단가·수량/음식점 배달비·최소금액/예상 합계와 만료 정보에 연결. 서명키·형식·TTL은 후속 결정. 개인정보 원문은 토큰에 포함시키지 않는다. 토큰이 없어도 DB 권한 확인을 우회할 수 없다.
+previewToken은 A23 성공 시 필수 발급하는 서버 서명 확인 참조이며 유효기간은 발급 후 5분(ADR-09). A24 필수 입력이다. 고객/카트/버전/주소(내용 또는 변경 버전)/메뉴 단가·수량/음식점 배달비·최소금액/예상 합계와 만료 정보에 연결. 서명키 관리 및 구체 형식은 구현 전 검증한다. 개인정보 원문은 토큰에 포함시키지 않는다. 토큰이 없어도 DB 권한 확인을 우회할 수 없다.
 
-POST /api/orders 는 Idempotency-Key와 previewToken을 함께 받고, 독립적으로 최신 데이터·금액·소유권을 검증한다. 미리보기 이후 단가/배달비/최소금액·주소·항목이 바뀌면 409 PRICE_CHANGED 또는 VERSION_CONFLICT로 다시 검토하도록 한다. 최소금액 위반은 409 MINIMUM_ORDER_NOT_MET이며 주문 생성 없음. 생성 시 주문·메뉴·주소·음식점 이름·배달비·최소금액 스냅샷, 상태 이력, PENDING + READY 결제행 생성. 실제 금액은 서버 계산값만 저장. 발생한 응답 유실은 같은 키로 조회/재응답되도록 계약하며 다른 키의 동일 카트·버전 중복 미종료 주문도 ERD 정책에 따라 차단한다.
+POST /api/orders 는 Idempotency-Key와 previewToken을 함께 받고(신규 생성의 경우 누락/위조/만료 시 400, 기존 동일 키 재전송은 소유권·해시 확인 후 기존 결과 조회), 독립적으로 최신 데이터·금액·소유권을 검증한다. 미리보기 이후 단가/배달비/최소금액·주소·항목이 바뀌면 409 PRICE_CHANGED 또는 VERSION_CONFLICT로 다시 검토하도록 한다. 최소금액 위반은 409 MINIMUM_ORDER_NOT_MET이며 주문 생성 없음. 생성 시 주문·메뉴·주소·음식점 이름·배달비·최소금액 스냅샷, 상태 이력, PENDING + READY 결제행 생성. 실제 금액은 서버 계산값만 저장. 발생한 응답 유실은 같은 키로 조회/재응답되도록 계약하며 다른 키의 동일 카트·버전 중복 미종료 주문도 ERD 정책에 따라 차단한다.
 
 ## 7. API 상세 — 외부 테스트 결제
 
@@ -347,6 +350,7 @@ DB 반영 실패나 응답 유실은 항상 정상적으로 202를 반환할 수
 | A39 | PATCH /owner/menus/{menuId} | O | expectedVersion,name?,price?,description?,imageUrl? | 200 Menu | 적어도 하나 허용 필드 변경, 소속/값/버전 검사 |
 | A40 | PATCH /owner/menus/{menuId}/availability | O | expectedVersion,isSoldOut?,isActive? | 200 Menu | 상태 필드 하나 이상, 비활성 해제/판매 가능 조건 정책 확인 |
 | A41 | PATCH /owner/restaurant/order-policy | O | expectedVersion,deliveryFee,minimumOrderAmount | 200 OwnerRestaurant | 배정 하나, 두 비음수 금액, 현재 버전 및 허용 범위. 주문 스냅샷 불변 |
+| A56 | GET /owner/menus/{menuId} | O | 없음 | 200 Menu | 단일 배정 음식점 메뉴만(비활성 포함); 타 음식점/없음 404, 미배정 403 |
 
 연결: OWN-01~02, ADR-02/04/06, UF-11~13. OWNER 요청에서 restaurantId를 받아 다른 음식점을 선택하게 하지 않는다. 관리자용 변경 이력은 유효 작업과 같은 TX로 기록한다. 배달비·최소 주문금액은 실제 결제액이 아닌 학습용 정책이며 신규 카트/주문 검토에 반영한다.
 
@@ -367,8 +371,9 @@ OWNER가 설정하기 전에 생성된 주문에는 기존 snapshot 값이 유�
 | A43 | GET /reviews/me | C | page?,size? | 200 Page(MyReview) | 본인 리뷰, 삭제 제외 권고·숨김 표시 |
 | A44 | PATCH /reviews/{reviewId} | C | rating?,content? | 200 MyReview | 본인·미삭제, 한 필드 이상, 숨김 상태 유지; 타인 404 |
 | A45 | DELETE /reviews/{reviewId} | C | 없음 | 204 | 본인·미삭제, 논리 삭제; order_id UQ 보존 |
+| A57 | GET /reviews/{reviewId} | C | 없음 | 200 MyReview | 본인 미삭제 리뷰만, 숨김 표시, 타인/삭제/없음 404 |
 
-AP-D04 확정: 작성 시 rating은 필수이며 content는 생략 또는 null 가능. 공백만 있는 본문은 본문 없음으로 정규화하는 구현안(최대 길이 검증 별도). 수정 시 rating 또는 content 중 하나 이상을 전달하며 content:null은 본문 제거를 의미한다. rating:null은 허용하지 않는다. 공개 리뷰는 A17. 삭제 후 작성 A42는 409 REVIEW_ALREADY_EXISTS; 숨김 중 수정은 가능하다는 기존 제안이지만 숨김 해제는 ADMIN 권한으로만 처리. 삭제/숨김은 공개 목록·리뷰 수·평균에서 함께 제외. MyReview는 사용자에게 숨김 상태를 표기하되 관리자 내부 사유의 노출 범위는 UI/API에서 결정한다.
+AP-D04 확정: 작성 시 rating은 필수이며 content는 생략 또는 null 가능. 공백만 있는 본문은 본문 없음으로 정규화하는 구현안(최대 길이 검증 별도). 수정 시 rating 또는 content 중 하나 이상을 전달하며 content:null은 본문 제거를 의미한다. rating:null은 허용하지 않는다. 공개 리뷰는 A17. 삭제 후 작성 A42는 409 REVIEW_ALREADY_EXISTS; 숨김 중 본인 수정 가능, 숨김 해제는 ADMIN 권한으로만 처리(ADR-10). 삭제/숨김은 공개 목록·리뷰 수·평균에서 함께 제외. MyReview는 사용자에게 숨김 상태를 표기하되 관리자 내부 사유의 노출 범위는 UI/API에서 결정한다.
 
 ## 11. API 상세 — ADMIN
 
@@ -376,16 +381,16 @@ AP-D04 확정: 작성 시 rating은 필수이며 content는 생략 또는 null �
 |---|---|---|---|---|---|
 | A46 | GET /admin/dashboard | A | 없음 | 200 AdminDashboard | 기본 집계, 활성/공개 구분, 실제 매출로 표시하지 않음 |
 | A47 | GET /admin/users | A | role?,isActive?,q?,page?,size? | 200 Page(AdminUser) | 비밀 정보 미반환, 필터 검증 |
-| A48 | PATCH /admin/users/{userId}/active | A | isActive,expectedActive 또는 동등 상태 확인,reason | 200 AdminUser | 대상 상태·권한, 진행 주문/확인 필요 결제 충돌, 자신의 관리자 계정 잠금 차단 권고 |
+| A48 | PATCH /admin/users/{userId}/active | A | isActive,expectedVersion,reason | 200 AdminUser | 대상 상태·권한, 진행 주문/확인 필요 결제 충돌, 자신의 관리자 계정 잠금 차단 권고 |
 | A49 | GET /admin/restaurants | A | isActive?,categoryId?,q?,page?,size? | 200 Page(AdminRestaurant) | 활성/비활성 포함, 배정 표시 |
 | A50 | PATCH /admin/restaurants/{restaurantId}/active | A | isActive,expectedVersion,reason | 200 AdminRestaurant | 진행 중 거래 충돌·버전 검사, 감사 기록 |
 | A51 | GET /admin/orders | A | status?,paymentStatus?,restaurantId?,page?,size? | 200 Page(OrderSummary) | 전체 허용 조회 및 검증된 필터 |
 | A52 | GET /admin/orders/{orderId} | A | 없음 | 200 AdminOrderDetail | 주문 및 결제 상태/필요한 비민감 이력만 |
 | A53 | GET /admin/payments | A | status?,needsReconciliation?,page?,size? | 200 Page(AdminPaymentSummary) | 확인 필요 결제 등 조회, 전체 PG 원문/키 미노출 |
 | A54 | GET /admin/reviews | A | restaurantId?,hidden?,deleted?,page?,size? | 200 Page(AdminReview) | 리뷰 공개/삭제 상태 포함 |
-| A55 | PATCH /admin/reviews/{reviewId}/visibility | A | hidden,expectedHidden,reason | 200 AdminReview | ADMIN·미삭제·현재 상태 검사, 숨김/해제 이력, 공개 집계 변경 |
+| A55 | PATCH /admin/reviews/{reviewId}/visibility | A | hidden,expectedVersion,reason | 200 AdminReview | ADMIN·미삭제·현재 상태 검사, 숨김/해제 이력, 공개 집계 변경 |
 
-연결: ADM-01, REV-02, UF-16~18. expectedActive/expectedHidden은 현재 상태를 비교하며 동일 값의 중복 요청을 안전하게 처리하고 상태가 바뀐 뒤의 오래된 요청을 거절한다. ABA(상태가 바뀌었다 돌아온 경우)까지 탐지해야 하는지 검토하고 필요 시 version 필드를 users/reviews ERD에 후속 반영한다. 관리자는 임의 주문 상태/결제 승인/환불 요청 API를 갖지 않는다. OWNER/ADMIN 계정 발급 및 OWNER 배정은 통제된 절차로 수행하여 P0 공개 발급 API를 만들지 않는다. 회원 탈퇴/물리 삭제 또한 범위 밖이다.
+연결: ADM-01, REV-02, UF-16~18. A48/A50/A55는 expectedVersion 및 비어 있지 않은 reason 필수(ADR-10). 대상 버전 불일치 409, 상태 변경 및 감사 기록을 한 TX에서 저장하며 users/restaurants/reviews version을 증가시킨다. 리뷰 고객 수정·삭제도 version을 증가시킨다. 관리자는 임의 주문 상태/결제 승인/환불 요청 API를 갖지 않는다. OWNER/ADMIN 계정 발급 및 OWNER 배정은 통제된 절차로 수행하여 P0 공개 발급 API를 만들지 않는다. 회원 탈퇴/물리 삭제 또한 범위 밖이다.
 
 ## 12. DTO 필드 사전 (내부 API JSON 계약)
 
@@ -404,7 +409,7 @@ AP-D04 확정: 작성 시 rating은 필수이며 content는 생략 또는 null �
 | Menu | id,name,price,description?,imageUrl?,isSoldOut,isActive,version | 고객 공개는 비활성 제외 |
 | CartItem | id,menuId,menuName,quantity,unitPrice,lineAmount,available,itemVersion | 단가/합계는 현재 기준 |
 | Cart | id?,version,restaurant?,items:CartItem[],subtotalAmount,deliveryFee,minimumOrderAmount,estimatedTotal,meetsMinimum,canCheckout,unavailableItems:string[] | 빈 카트 식별자 null, 금액 0, checkout false |
-| OrderPreview | cartVersion,restaurantId,addressId,subtotalAmount,deliveryFee,minimumOrderAmount,totalAmount,meetsMinimum,canCreateOrder,previewToken?,previewExpiresAt? | 검증 실패 시 오류; 토큰 있더라도 재검증 필요 |
+| OrderPreview | cartVersion,restaurantId,addressId,subtotalAmount,deliveryFee,minimumOrderAmount,totalAmount,meetsMinimum,canCreateOrder,previewToken,previewExpiresAt | 성공 시 모두 필수, 5분 유효; 토큰이 있어도 최신 데이터 재검증 필요 |
 | OrderItemSnapshot | menuId,menuName,unitPrice,quantity,lineAmount | 주문 당시 값 |
 | AddressSnapshot | postalCode?,baseAddress,detailAddress? | 주문 당시 값 |
 | OrderSummary | id,orderNumber,restaurantId,restaurantName,status,paymentStatus,totalAmount,createdAt,version | 공개 필요한 목록 정보만 |
@@ -416,12 +421,12 @@ AP-D04 확정: 작성 시 rating은 필수이며 content는 생략 또는 null �
 | PublicReview | id,authorDisplayName,rating,content?,createdAt,updatedAt | 내부 주문/고객/숨김 정보 없음 |
 | MyReview | id,orderId,restaurantId,rating,content?,isHidden,createdAt,updatedAt | 삭제 제외 |
 | AdminDashboard | userCount,activeUserCount,restaurantCount,activeRestaurantCount,orderCount,reviewCount,publicReviewCount,needsReconciliationCount | 삭제 리뷰 포함 전체 reviewCount 정의 표시, 실제 매출 아님 |
-| AdminUser | UserSelf + createdAt,updatedAt | 해시/토큰 금지 |
+| AdminUser | UserSelf + createdAt,updatedAt,version | 해시/토큰 금지 |
 | AdminRestaurant | RestaurantDetail + ownerId?,isActive,version | 현재 설정 및 배정 |
 | StatusHistory | fromStatus?,toStatus,changedAt,reasonCode? | 내부 개인정보/민감 사유 제거 |
 | AdminOrderDetail | OrderSummary + items,subtotalAmount,deliveryFee,minimumOrderAmount,payment,statusHistory | 최소 업무 값, 고객 세부 주소/개인정보 기본 제외 |
 | AdminPaymentSummary | orderId,orderNumber,paymentStatus,environment,expectedAmount,approvedAmount?,canceledAmount,needsReconciliation,updatedAt | 비민감 추적 참조만 필요 시 추가 |
-| AdminReview | id,orderId,restaurantId,rating,content?,isHidden,deletedAt?,hiddenAt?,createdAt,updatedAt | 비밀번호·토큰·개인정보 원문 제외 |
+| AdminReview | id,orderId,restaurantId,rating,content?,isHidden,deletedAt?,hiddenAt?,createdAt,updatedAt,version | 비밀번호·토큰·개인정보 원문 제외 |
 
 OwnerOrderDetail/AdminOrderDetail에 필요한 StatusHistory 배열은 현재 주문 소속 검증 후 조회. category/restaurant/menu/order/review 등의 DTO 필드 일부는 기능별 response projection으로 최소화한다. ID가 같은 의미인 경우 동일 타입/이름을 유지하고 nullable 속성은 OpenAPI에서 명시한다.
 
@@ -476,8 +481,8 @@ POST /api/orders (Authorization 헤더 및 Idempotency-Key 포함, 모두 가상
 | 카트/주문 준비 | A18~A24 | 교체 확인, 품절/값/최소금액/배달비, 서버 계산, 중복 생성 |
 | 주문 조회·고객 취소 | A25~A27 | 본인, 접수 전, 동시 경합, 승인 취소 연계 |
 | 외부 테스트 PG | A28~A31, S01~S02 | 승인/거절/중복/응답 유실/보정/취소 조회 |
-| OWNER | A32~A41 | 배정 1:1, 접수~완료/거절, 메뉴 품절/비활성, 가격 설정 |
-| 리뷰 | A42~A45, A17 | 본인 완료 주문, 평생 한 건/숨김/삭제/평점 |
+| OWNER | A32~A41, A56 | 배정 1:1, 접수~완료/거절, 메뉴 품절/비활성, 가격 설정 |
+| 리뷰 | A42~A45, A57, A17 | 본인 완료 주문, 평생 한 건/숨김/삭제/평점 |
 | ADMIN | A46~A55 | 기본 집계·회원/음식점 상태·조회·숨김/해제 및 임의 결제 금지 |
 
 | 테스트 ID | 대표 요청/충돌 | 기대 결과 |
@@ -515,8 +520,8 @@ P1 기능은 채택 후 별도 API 명세로 확장하며 현재 코드/경로�
 ## 16. 후속 확정 및 작업 순서
 
 - AP-D05 확정: 외부 주소/PG 제공자는 실제 연동 전에 공식 조건·키/테스트 환경·승인/조회/취소·쿼터·웹훅을 조사하여 업체를 선정하고 실제 launchData 및 외부 참조/오류 매핑 계약을 추가해야 한다. 제공자별 endpoint/parameter는 이 문서에서 추측하지 않는다.
-- ERD 보완: preview 발급/검증, 세션 갱신 및 폐기, PG 클라이언트 멱등키와 내부 시도 ID 관계, 종료 요청의 안전 재전송 및 관리자 상태 버전이 기존 17개 테이블 내에서 안전하게 표현되는지 검토. 필요 시 신규 마이그레이션/제약·추가 테이블은 사용자 검토 후 결정한다.
-- ADR 변경을 반영해 기존 FEATURES/USER_FLOW/ARCHITECTURE/ERD의 과거 제안과 최신 결정이 일치하도록 후속 갱신한다. 이번 API.md 작성에서는 기존 문서 내용을 변경하지 않는다.
+- ERD 보완: preview 발급/검증, 세션 갱신 및 폐기, PG 클라이언트 멱등키와 내부 시도 ID 관계, 종료 요청의 안전 재전송 및 관리자 상태 버전이 18개 테이블 설계(ADR-09/10 반영)로 보완했다. 실제 마이그레이션 및 동시성 검증 전에는 구현 완료로 표시하지 않는다.
+- 2026-12-24 정합성 검토에서 FEATURES/USER_FLOW/ARCHITECTURE/ERD 및 테스트 문서에 최신 승인 정책을 반영했다.
 - 다음 UI_DESIGN.md는 고객/OWNER/ADMIN 화면별 요청 API, 정상·오류·빈 결과·로딩·확인 중·권한 UX를 정의한다.
 - TEST_PLAN.md에서 API-T01~14, DBT, FEATURES T/E2E 테스트를 구체화하고 실제 API 구현 때 OpenAPI/포스트맨 컬렉션과 비교한다.
 - 문서 작성은 서버 구현, JWT/결제 업체 등록 또는 실제 PG 테스트 실행을 뜻하지 않는다. 미확정 제공자·정책 및 실제 JSON schema 검사와 HTTP/인증 테스트는 이후 진행한다.

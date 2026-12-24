@@ -17,4 +17,4 @@
 - [infra](https://github.com/one-project-foodorder/infra)
 - [docs](https://github.com/one-project-foodorder/docs)
 
-현재는 설계 및 초기화 단계. 기능 구현, 실제 테스트 및 외부 API 연동은 아직 수행하지 않았다. 정책 변경은 사용자 결정 및 관련 문서/테스트 추적으로 관리한다.
+현재는 설계 정합성 검토 및 초기화 준비 단계. Mac mini에 develop 기준 4개 저장소 Clone 및 로컬 이메일 설정 확인 완료. ADR-08~11은 ARCHITECTURE §2.1.1 참조. 기능 구현, 실제 테스트 및 외부 API 연동은 아직 수행하지 않았다. 정책 변경은 사용자 결정 및 관련 문서/테스트 추적으로 관리한다.
