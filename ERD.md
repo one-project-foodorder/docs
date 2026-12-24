@@ -3,7 +3,7 @@
 - 프로젝트: food-order-service
 - 작성일: 2026-12-24
 - 버전: v0.1 (논리·물리 설계 초안, DDL 미적용)
-- 대상: PostgreSQL (버전은 초기화 시 확정)
+- 대상: PostgreSQL 18 (초기 이미지 18.7-bookworm)
 - 기준: [REQUIREMENTS.md](REQUIREMENTS.md), [PRD.md](PRD.md), [FEATURES.md](FEATURES.md), [USER_FLOW.md](USER_FLOW.md), [ARCHITECTURE.md](ARCHITECTURE.md)
 - 후속: API.md, UI_DESIGN.md, TEST_PLAN.md 및 Flyway 마이그레이션
 
@@ -18,24 +18,24 @@
 | ADR-06 | 음식점별 배달비·최소 주문금액 설정 | restaurants 설정 컬럼과 주문 당시 금액 스냅샷, 서버 최소금액 검증 |
 | ADR-07 | 리뷰 삭제 후 재작성 불가 | reviews.order_id 평생 UNIQUE, 논리 삭제 |
 
-ADR-06은 FEATURES D-04의 배달비 0원·최소 주문금액 별도 제한 없음 제안을 대체한다. 0원을 설정값으로 허용하는 권고안이며 일괄 0원으로 고정하지 않는다. OWNER의 배정 음식점 배달비·최소금액 설정은 P0에 필요한 최소 관리 기능으로 추가한다. OWN-03의 나머지 기능을 일괄 P0로 승격하지 않는다. ADR-01(Access Token + Refresh Token), ADR-02(OWNER당 한 음식점), ADR-03(Compose 동일 오리진)은 유지한다. 기존 다섯 문서는 직접 수정하지 않았으며 이전 제안과 충돌하는 경우 이 문서의 ADR-04~07을 최신 사용자 결정으로 적용한다.
+ADR-06은 FEATURES D-04의 배달비 0원·최소 주문금액 별도 제한 없음 제안을 대체한다. 0원을 설정값으로 허용하는 확정 정책이며 일괄 0원으로 고정하지 않는다. OWNER의 배정 음식점 배달비·최소금액 설정은 P0에 필요한 최소 관리 기능으로 추가한다. OWN-03의 나머지 기능을 일괄 P0로 승격하지 않는다. ADR-01(Access Token + Refresh Token), ADR-02(OWNER당 한 음식점), ADR-03(Compose 동일 오리진)은 유지한다. 초기 작성의 이전 제안은 2026-12-24 정합성 검토에서 최신 ADR-01~11 및 AP-D01~06로 갱신했다.
 
 ### 1.2 물리 설계 제안(사용자 확정과 구분)
 
 | ID | 제안 및 후속 확정 |
 |---|---|
-| DB-01 | 내부 PK BIGINT 생성 식별자, 시간 TIMESTAMPTZ, 금액 BIGINT 원 단위, API 제출키 UUID 권고. 정확한 ID 생성/버전/길이는 초기화 시 확정. |
-| DB-02 | OWNER 배정 없는 준비 상태 허용, 배정 전 관리 금지. 음식점 미배정 시 신규 주문 허용 여부 API 전 확정. |
-| DB-03 | Refresh 세션과 회전 토큰 기록 분리, 원문이 아닌 해시, 만료/폐기/소비 이력. TTL·알고리즘·동시 탭/재사용 및 Access Token 폐기 정책 후속 결정. |
-| DB-04 | 메뉴 단가 양수, 수량 1~99 기존 권고 유지, 음식점 설정값 비음수, 최소 주문금액은 배달비 제외 상품 합계 기준 권고. 정확한 상한 및 가격/입력 기준 API 전 확정. |
+| DB-01 | 내부 BIGINT PK는 PostgreSQL IDENTITY 자동 채번(사용자 승인 2026-12-24). 시간 TIMESTAMPTZ, 금액 BIGINT 원 단위, API 제출키 UUID. V1은 GENERATED ALWAYS AS IDENTITY를 사용한다. |
+| DB-02 | 현재 배정 양방향 1:1. 미배정 준비 상태 관리 접근 및 신규 주문 금지(ADR-10), 배정 변경 절차는 후속 검증. |
+| DB-03 | 갱신 세션과 회전 토큰 해시/만료/폐기/소비 이력 분리, 15분/7일, 로그아웃 세션 Access 차단(ADR-08). 구체 토큰 형식·동시 탭/재사용 대응 검증 예정. |
+| DB-04 | 카트 서로 다른 메뉴 최대 30종, 메뉴별 수량 1~30개, 메뉴 단가 1~200,000원, 배달비 0~20,000원, 최소 주문금액 0~100,000원, 주문 총액 1~1,000,000원. 상품 합계 기준 최소금액 검사. ADR-11 확정. 카트 항목 개수는 카트 잠금/트랜잭션으로 검증. |
 | DB-05 | 카트·항목 버전, 제출 키로 중복 방지, 승인 후 사용 항목만 안전 삭제. |
 | DB-06 | 주문당 결제 집약 행 하나 및 여러 승인·조회·취소 시도 기록. 외부 식별자/멱등/조회 계약 PG 선정 후 확정. |
-| DB-07 | 진행 중 주문/확인 필요 결제가 있는 계정·음식점 비활성화 제한 제안, 과거 사본 보존. |
-| DB-08 | 숨김과 논리 삭제 별도 표현, 둘 다 공개 리뷰/개수/평균에서 제외할 권고. 본문 필수 여부 후속 확정. |
+| DB-07 | 진행 중 주문/미해결 결제가 있으면 계정·음식점 비활성화 제한, 과거 사본 보존, ADMIN 사유/버전 검증(ADR-10). |
+| DB-08 | 숨김과 논리 삭제 분리, 모두 공개 리뷰/수/평균 제외, 별점 필수·본문 선택, 재작성 금지(ADR-07/10/11, AP-D04). |
 | DB-09 | 일반 복합 인덱스, 부분 검색 실측 후 최적화. |
 | DB-10 | 단가·배달비·최소금액이 주문 검토 중 변경되면 재확인. 생성된 주문의 계약 금액은 스냅샷 유지. |
 
-## 2. 전체 ERD (17개 테이블)
+## 2. 전체 ERD (18개 테이블)
 
 ```mermaid
 erDiagram
@@ -62,6 +62,9 @@ erDiagram
     PAYMENTS ||--o{ PAYMENT_ATTEMPTS : tracks
     ORDERS ||--o| REVIEWS : reviewed
     USERS ||--o{ MANAGEMENT_AUDIT_LOGS : actor
+    USERS ||--o{ IDEMPOTENCY_REQUESTS : initiates
+    ORDERS o|--o{ IDEMPOTENCY_REQUESTS : references
+    IDEMPOTENCY_REQUESTS o|--o{ PAYMENT_ATTEMPTS : initiates
 ```
 
 | 관계 | 규칙 |
@@ -75,10 +78,11 @@ erDiagram
 | 주문→항목/상태 이력 | 1:N, 주문 최소 1개 항목 및 생성 이력 |
 | 주문→결제→시도 | 1:1, 1:N, 승인/조회/취소 추적 |
 | 주문→리뷰 | 1:0..1, 삭제 후에도 유일성 유지 |
+| 사용자→멱등 요청→주문 | 사용자·작업 범위별 키 유일, 주문 참조는 최초 생성 전 NULL 가능 |
 
 ## 3. 물리 설계 공통 규칙
 
-PK=기본키, FK=외래키, UQ=유일, NN=NOT NULL, CK=CHECK. 아래 타입·길이·기본값은 설계안이며 실제 DDL 적용 전 검증한다. ID BIGINT 생성 방식, 상태 VARCHAR+CHECK, 시간 TIMESTAMPTZ, 정수 금액 BIGINT를 권고한다. 주문번호는 서버에서 생성하고 유일성 보장. 금액 곱셈/덧셈 오버플로 검사 및 업무 상한을 서버에서 검증한다. 날짜는 저장과 표시의 시간대를 구분(KST 화면). 기본 FK 삭제 동작은 RESTRICT/NO ACTION, 거래 데이터와 이력은 보존한다. 교차 행·교차 테이블 업무 제약은 CHECK만으로 해결할 수 없으므로 FK/UQ와 서비스 트랜잭션/조건부 변경을 함께 사용한다. 공개 API에 엔티티를 직접 반환하지 않는다.
+PK=기본키, FK=외래키, UQ=유일, NN=NOT NULL, CK=CHECK. 아래 타입·길이·기본값은 설계안이며 실제 DDL 적용 전 검증한다. BIGINT PK는 PostgreSQL IDENTITY 자동 채번으로 확정하며 V1은 GENERATED ALWAYS AS IDENTITY. 상태 VARCHAR+CHECK, 시간 TIMESTAMPTZ, 정수 금액 BIGINT를 사용한다. 주문번호는 서버에서 생성하고 유일성 보장. 금액 곱셈/덧셈 오버플로 검사 및 업무 상한을 서버에서 검증한다. 날짜는 저장과 표시의 시간대를 구분(KST 화면). 기본 FK 삭제 동작은 RESTRICT/NO ACTION, 거래 데이터와 이력은 보존한다. 교차 행·교차 테이블 업무 제약은 CHECK만으로 해결할 수 없으므로 FK/UQ와 서비스 트랜잭션/조건부 변경을 함께 사용한다. 공개 API에 엔티티를 직접 반환하지 않는다.
 
 ## 4. 테이블 상세
 
@@ -95,8 +99,9 @@ PK=기본키, FK=외래키, UQ=유일, NN=NOT NULL, CK=CHECK. 아래 타입·길
 | created_at | TIMESTAMPTZ | NN | 생성 |
 | updated_at | TIMESTAMPTZ | NN | 수정 |
 | deactivated_at | TIMESTAMPTZ | NULL | 비활성 시각 |
+| version | BIGINT | NN, default 0 | 관리자 상태 변경 동시성 |
 
-일반 가입 CUSTOMER 고정. 이메일 정규화(대소문자 등) 서비스 규칙과 DB UQ 일치. 실제 비밀번호·토큰 원문 금지. (role,is_active,id) 관리 조회 인덱스.
+일반 가입 CUSTOMER 고정. 이메일은 앞뒤 공백 제거 및 소문자 정규화 후 유일 저장(사용자 승인 2026-12-24). DB CHECK/UQ로 정규형과 중복을 검증하며 서비스에서도 동일한 규칙을 적용한다. 이메일 형식 및 Unicode 정규화 호환성은 인증 구현 전 검증한다. 실제 비밀번호·토큰 원문 금지. (role,is_active,id) 관리 조회 인덱스.
 
 ### 4.2 refresh_sessions — 인증 세션 (AUTH-02, ADR-01)
 
@@ -110,7 +115,7 @@ PK=기본키, FK=외래키, UQ=유일, NN=NOT NULL, CK=CHECK. 아래 타입·길
 | revoked_at | TIMESTAMPTZ | NULL | 폐기 |
 | revoke_reason | VARCHAR(40) | NULL | 비민감 사유 |
 
-(user_id,revoked_at), expires_at 인덱스 제안. 만료>생성, 활성 사용자·세션을 매번 검증. 로그아웃 세션 폐기, 비활성 회원의 세션 및 기존 액세스 접근 차단. Access Token 자체 무효화 방식은 후속 확정.
+(user_id,revoked_at), expires_at 인덱스 제안. 만료>생성, 활성 사용자·세션을 매번 검증. 로그아웃 세션 폐기, 비활성 회원의 세션 및 기존 액세스 접근 차단. Access JWT의 세션 식별자로 활성/만료/폐기 세션을 매 보호 요청 검사하여 로그아웃 세션 기존 Access 차단(ADR-08).
 
 ### 4.3 refresh_tokens — 토큰 회전 이력 (AUTH-02)
 
@@ -150,15 +155,15 @@ PK=기본키, FK=외래키, UQ=유일, NN=NOT NULL, CK=CHECK. 아래 타입·길
 | description | VARCHAR(1000) | NULL | 설명 |
 | base_address | VARCHAR(255) | NULL | 공개/가상 주소 |
 | image_url | VARCHAR(2048) | NULL | 허용 이미지 참조 |
-| delivery_fee | BIGINT | NN, CK >=0 | 음식점별 배달비(원) |
-| minimum_order_amount | BIGINT | NN, CK >=0 | 음식점별 최소 주문금액(원) |
+| delivery_fee | BIGINT | NN, CK 0~20000 | 음식점별 배달비(원) |
+| minimum_order_amount | BIGINT | NN, CK 0~100000 | 음식점별 최소 주문금액(원) |
 | is_active | BOOLEAN | NN, default true | 활성 |
 | version | BIGINT | NN, default 0 | 가격 설정/활성 등 변경 버전 |
 | created_at | TIMESTAMPTZ | NN | 생성 |
 | updated_at | TIMESTAMPTZ | NN | 수정 |
 | deactivated_at | TIMESTAMPTZ | NULL | 비활성 시각 |
 
-배달비·최소금액은 초기 생성/시드 때 명시(0 허용 권고). 배정 OWNER에 한해 해당 설정 변경 P0 추가; ADMIN 직접 변경 권한은 후속 확정. 현재 주문 검토에 최신 설정 반영, 기존 주문 값 보존. (is_active,category_id,name,id) 인덱스. 실제 데이터 출처/라이선스는 docs/시드 메타 기록.
+배달비·최소금액은 초기 생성/시드 때 명시(0 허용). 배정 OWNER에 한해 해당 설정 변경 P0 추가; ADMIN 직접 변경 권한은 후속 확정. 현재 주문 검토에 최신 설정 반영, 기존 주문 값 보존. (is_active,category_id,name,id) 인덱스. 실제 데이터 출처/라이선스는 docs/시드 메타 기록.
 
 ### 4.6 restaurant_owners — 현재 OWNER 배정 (AUTH-03, ADR-02/04)
 
@@ -179,7 +184,7 @@ PK/UQ로 양방향 최대 1개. 사용자 role=OWNER 및 활성 상태 검증은
 | user_id | BIGINT | NN, FK users.id | 소유 고객 |
 | postal_code | VARCHAR(20) | NULL | 우편번호 |
 | base_address | VARCHAR(255) | NN | 기본 주소 |
-| detail_address | VARCHAR(255) | NULL/NN 확정 필요 | 상세주소 |
+| detail_address | VARCHAR(255) | NULL | 상세주소(기본주소만 충분하면 선택) |
 | provider_ref | VARCHAR(255) | NULL | 업체 제공 식별값 |
 | created_at | TIMESTAMPTZ | NN | 생성 |
 | updated_at | TIMESTAMPTZ | NN | 수정 |
@@ -194,7 +199,7 @@ UQ(id,user_id), (user_id,deleted_at,id) 인덱스. 본인·미삭제 주소만 �
 | id | BIGINT | PK | 메뉴 |
 | restaurant_id | BIGINT | NN, FK restaurants.id | 소속 |
 | name | VARCHAR(100) | NN | 이름 |
-| price | BIGINT | NN, CK >0 제안 | 현재 단가(원) |
+| price | BIGINT | NN, CK 1~200000 | 현재 단가(원) |
 | description | VARCHAR(1000) | NULL | 설명 |
 | image_url | VARCHAR(2048) | NULL | 허용 참조 |
 | is_sold_out | BOOLEAN | NN, default false | 품절 |
@@ -227,7 +232,7 @@ UQ(id,restaurant_id), UQ(id,user_id) 복합 FK 대상. 빈 카트의 restaurant_
 | cart_id | BIGINT | NN, FK carts.id | 카트 |
 | menu_id | BIGINT | NN, FK menus.id | 메뉴 |
 | restaurant_id | BIGINT | NN | 동일 음식점 검증 |
-| quantity | INTEGER | NN, CK 1~99 권고 | 수량 |
+| quantity | INTEGER | NN, CK 1~30 | 수량 |
 | version | BIGINT | NN, default 0 | 항목 변경 버전 |
 | created_at | TIMESTAMPTZ | NN | 생성 |
 | updated_at | TIMESTAMPTZ | NN | 수정 |
@@ -251,11 +256,11 @@ UQ(cart_id,menu_id), 복합 FK(cart_id,restaurant_id)→carts(id,restaurant_id),
 | restaurant_name_snapshot | VARCHAR(100) | NN | 당시 음식점명 |
 | postal_code_snapshot | VARCHAR(20) | NULL | 당시 우편번호 |
 | base_address_snapshot | VARCHAR(255) | NN | 당시 기본주소 |
-| detail_address_snapshot | VARCHAR(255) | 원본 정책에 맞춤 | 당시 상세주소 |
-| subtotal_amount | BIGINT | NN, CK >0 | 상품 합계 |
-| delivery_fee_snapshot | BIGINT | NN, CK >=0 | 당시 배달비 |
-| minimum_order_amount_snapshot | BIGINT | NN, CK >=0 | 당시 최소 주문금액 |
-| total_amount | BIGINT | NN, CK >0 | 상품합계+배달비 |
+| detail_address_snapshot | VARCHAR(255) | NULL | 당시 상세주소(원본 정책과 동일) |
+| subtotal_amount | BIGINT | NN, CK 1~1000000 | 상품 합계 |
+| delivery_fee_snapshot | BIGINT | NN, CK 0~20000 | 당시 배달비 |
+| minimum_order_amount_snapshot | BIGINT | NN, CK 0~100000 | 당시 최소 주문금액 |
+| total_amount | BIGINT | NN, CK 1~1000000 | 상품합계+배달비 |
 | termination_requested_at | TIMESTAMPTZ | NULL | 종료 의사 확정 |
 | termination_requested_by | BIGINT | NULL, FK users.id | 종료 요청자 |
 | termination_target | VARCHAR(20) | NULL, CK CANCELED/REJECTED | 취소/거절 의사 |
@@ -268,7 +273,7 @@ UQ(cart_id,menu_id), 복합 FK(cart_id,restaurant_id)→carts(id,restaurant_id),
 - UQ(customer_id,creation_request_id). 같은 키의 다른 요청 다이제스트는 충돌 반환.
 - UQ(id,restaurant_id), 복합 FK(address_id,customer_id)→addresses(id,user_id), (source_cart_id,customer_id)→carts(id,user_id).
 - 동일 (source_cart_id,source_cart_version)의 미종료 주문에 부분 UQ 권고(상태 PENDING~DELIVERING). 이미 종료된 주문의 미확정 결제가 재주문과 충돌하는지는 서비스에서 검증. 동일 키 요청은 새 주문을 만들지 않는다.
-- CK total_amount=subtotal_amount+delivery_fee_snapshot; DB-04 권고 기준이면 subtotal_amount>=minimum_order_amount_snapshot. 종료 의사 필드 동시 NULL 또는 유효 값 검사. 종료 의사 확정 시 주문 접수 차단.
+- CK total_amount=subtotal_amount+delivery_fee_snapshot; subtotal_amount>=minimum_order_amount_snapshot. 종료 의사 필드 동시 NULL 또는 유효 값 검사. 종료 의사 확정 시 주문 접수 차단.
 - 인덱스(customer_id,created_at DESC,id), (restaurant_id,status,created_at DESC,id), (status,created_at DESC).
 - 원본 주소·배달비·최소금액·메뉴 변경이 기존 주문 금액을 바꾸지 않는다.
 
@@ -281,9 +286,9 @@ UQ(cart_id,menu_id), 복합 FK(cart_id,restaurant_id)→carts(id,restaurant_id),
 | restaurant_id | BIGINT | NN | 주문/메뉴 소속 |
 | menu_id | BIGINT | NN, FK menus.id | 원본 메뉴 |
 | menu_name_snapshot | VARCHAR(100) | NN | 당시 메뉴명 |
-| unit_price_snapshot | BIGINT | NN, CK >0 제안 | 당시 단가 |
-| quantity | INTEGER | NN, CK 1~99 제안 | 수량 |
-| line_amount | BIGINT | NN | 단가×수량 |
+| unit_price_snapshot | BIGINT | NN, CK 1~200000 | 당시 단가 |
+| quantity | INTEGER | NN, CK 1~30 | 수량 |
+| line_amount | BIGINT | NN, CK >0 | 단가×수량; 합계와 총액 상한은 서비스 검증 |
 | source_cart_item_id | BIGINT | NN | 사용 항목 추적값(삭제 가능한 카트 항목에 FK 없음) |
 | source_cart_item_version | BIGINT | NN | 사용 항목 버전 |
 
@@ -314,7 +319,7 @@ UQ(order_id,menu_id), 복합 FK(order_id,restaurant_id)→orders(id,restaurant_i
 | provider | VARCHAR(40) | NN | 테스트 PG 또는 시뮬레이션 분류 |
 | environment | VARCHAR(12) | NN, CK TEST/SIMULATED | 라이브 금지 |
 | status | VARCHAR(25) | NN, CK §5.2 | 결제 상태 |
-| expected_amount | BIGINT | NN, CK >0 | 서버 저장 주문 금액 |
+| expected_amount | BIGINT | NN, CK 1~1000000 | 서버 저장 주문 금액 |
 | approved_amount | BIGINT | NULL, CK >0 해당 시 | 검증 승인 금액 |
 | canceled_amount | BIGINT | NN, default 0, CK >=0 | 검증 취소 금액 |
 | approved_provider_payment_id | VARCHAR(255) | NULL | 승인 거래 참조 |
@@ -337,7 +342,8 @@ UQ(order_id,menu_id), 복합 FK(order_id,restaurant_id)→orders(id,restaurant_i
 | id | BIGINT | PK | 시도 |
 | payment_id | BIGINT | NN, FK payments.id | 집약 상태 |
 | operation | VARCHAR(15) | NN, CK APPROVE/QUERY/CANCEL | 호출 종류 |
-| request_id | UUID | NN,UQ | 내부 멱등 요청 식별자 |
+| request_id | UUID | NN,UQ | 내부 PG 시도 식별자 |
+| idempotency_request_id | BIGINT | NULL, FK idempotency_requests.id | 클라이언트 요청으로 시작된 시도; 서버 보정은 NULL 가능 |
 | provider_idempotency_key | VARCHAR(255) | NULL | PG 지원 시 요청 참조 |
 | provider_transaction_ref | VARCHAR(255) | NULL | 거래 조회 참조 |
 | requested_amount | BIGINT | NULL, CK >=0 | 승인/취소 금액 |
@@ -359,12 +365,13 @@ request_id UQ, 동일 요청 키의 종류/금액/거래 충돌 검증. 부모 �
 | id | BIGINT | PK | 리뷰 |
 | order_id | BIGINT | NN,UQ,FK orders.id | 본인 완료 주문 |
 | rating | SMALLINT | NN, CK 1~5 | 별점 |
-| content | VARCHAR(1000) | NULL/NN 후속 확정 | 본문 |
+| content | VARCHAR(1000) | NULL | 본문 선택(최대 1000자) |
 | is_hidden | BOOLEAN | NN, default false | 관리자 숨김 |
 | hidden_at | TIMESTAMPTZ | NULL | 숨김 시각 |
 | hidden_by | BIGINT | NULL, FK users.id | 관리자 |
 | hidden_reason | VARCHAR(500) | NULL | 숨김 사유 |
 | deleted_at | TIMESTAMPTZ | NULL | 고객 논리 삭제 |
+| version | BIGINT | NN, default 0 | 고객 수정/삭제 및 ADMIN 공개 상태 변경 시 증가 |
 | created_at | TIMESTAMPTZ | NN | 생성 |
 | updated_at | TIMESTAMPTZ | NN | 수정 |
 
@@ -385,6 +392,25 @@ request_id UQ, 동일 요청 키의 종류/금액/거래 충돌 검증. 부모 �
 | created_at | TIMESTAMPTZ | NN | 활동 시각 |
 
 target_id는 다형 논리 참조이므로 실제 대상 존재/소유권은 서비스에서 확인. JSONB는 허용 목록의 상태와 금액만 기록하며 엔티티 전체, 비밀번호, 토큰, 상세 주소, PG 원문 금지. 변경 TX와 같은 TX로 감사 기록 저장. (target_type,target_id,created_at DESC), (actor_id,created_at DESC) 인덱스. 관리자가 로그 수정/삭제하는 기능은 제공하지 않는다.
+
+### 4.18 idempotency_requests — 클라이언트 논리 요청 기록 (ADR-09)
+
+| 컬럼 | 타입 | 제약 | 의미 |
+|---|---|---|---|
+| id | BIGINT | PK | 요청 기록 |
+| actor_id | BIGINT | NN, FK users.id | 요청자 |
+| operation | VARCHAR(32) | NN, CK 허용 작업 | ORDER_CREATE/PAYMENT_START/PAYMENT_CONFIRM/ORDER_CANCEL/OWNER_REJECT/PAYMENT_RECONCILE |
+| client_key | UUID | NN | Idempotency-Key |
+| request_hash | BYTEA | NN | 정규화 요청 및 대상 식별자 다이제스트 |
+| order_id | BIGINT | NULL, FK orders.id | 대상/결과 주문 참조 |
+| state | VARCHAR(16) | NN, CK IN_PROGRESS/COMPLETED | 논리 처리 상태 |
+| outcome_code | VARCHAR(80) | NULL | 확정 작업 결과의 비민감 코드(성공/실패) |
+| created_at | TIMESTAMPTZ | NN | 처음 접수 |
+| updated_at | TIMESTAMPTZ | NN | 상태 갱신 |
+
+UQ(actor_id,operation,client_key); 동일 키/다른 입력은 409, 같은 입력은 기존 주문 또는 현재 진행/확정 결과 반환. 기존 키는 토큰 만료와 별도로 해당 요청자의 소유권과 해시를 검사해 안전하게 조회한다. 신규 주문에는 유효 토큰 필수. 주문 생성의 기록과 orders.creation_request_id는 같은 TX에서 연결; 외부 효과 호출 전 선점과 요청/주문 참조를 영속화한다. payment_attempts.idempotency_request_id로 클라이언트 요청과 외부 시도를 연결하고 request_id 및 provider_idempotency_key는 개별 호출 식별에 사용하며 재전송은 새 승인 호출로 이어지지 않는다. 실제 외부 상태 불명확 시 기존 거래 조회/보정으로 복구. 요청의 개인정보·토큰·PG 원문은 기록하지 않는다. 레코드 수명과 실패/복구 상세는 PG 조건 및 구현 테스트 전 확정. 안전한 보존/정리 규칙 확정 전 삭제 금지.
+
+A23 미리보기는 5분 유효한 서버 서명 토큰으로 발급하므로 별도 저장 테이블을 추가하지 않는다. 주문 생성은 토큰·소유권 및 최신 카트/주소/가격 검증을 독립적으로 수행한다.
 
 ## 5. 주문·결제 상태
 
@@ -452,11 +478,11 @@ UNKNOWN/미처리 취소는 외부 조회로 확인할 때까지 유지. 주문 
 ```text
 line_amount = 서버 현재 단가 × 주문 수량
 subtotal_amount = 모든 주문 항목 금액의 합
-최소금액 검증 = subtotal_amount >= restaurants.minimum_order_amount (권고)
+최소금액 검증 = subtotal_amount >= restaurants.minimum_order_amount (확정)
 total_amount = subtotal_amount + restaurants.delivery_fee
 ```
 
-가상 예시: 메뉴 8,000원 × 2개, 최소금액 15,000원, 배달비 2,000원이면 상품 합계 16,000원, 결제 총액 18,000원. 상품 합계가 14,000원이면 배달비를 더하기 전 최소금액 검사에서 주문 차단하는 안. 0원 설정 허용 제안. 메뉴 단가/금액 상한과 최소금액 비교 기준은 API 설계 전 검토.
+가상 예시: 메뉴 8,000원 × 2개, 최소금액 15,000원, 배달비 2,000원이면 상품 합계 16,000원, 결제 총액 18,000원. 상품 합계가 14,000원이면 배달비를 더하기 전 최소금액 검사에서 주문 차단한다. 배달비·최소금액 0원 설정 허용, 금액 상한은 ADR-11 기준. 총액 100만원 초과 주문 생성 금지.
 
 | 원본 변경 | 신규 주문 검토 | 기존 주문 |
 |---|---|---|
@@ -558,7 +584,7 @@ flowchart TD
 
 | 영역 | 정책 |
 |---|---|
-| 회원/음식점/메뉴 | 비활성 우선, 진행 주문·불명확 결제와 충돌 시 제한 권고 |
+| 회원/음식점/메뉴 | 비활성 우선, 진행 주문·불명확 결제와 충돌하는 회원/음식점 비활성화 금지 |
 | 주소 | 논리 삭제 제안, 신규 선택 제외, 주문 스냅샷 보존 |
 | 카트 | 일시적 항목만 삭제; 거래 참조 카트 행 및 추적값 보존 |
 | 주문·항목·상태 이력 | 보존; 관리자 임의 수정 금지 |
@@ -572,11 +598,11 @@ flowchart TD
 1. users, refresh_sessions, refresh_tokens
 2. categories, restaurants, restaurant_owners, addresses, menus
 3. carts, cart_items, orders, order_items, order_status_history
-4. payments, payment_attempts
+4. payments, idempotency_requests, payment_attempts
 5. reviews, management_audit_logs, 추가 제약/인덱스
 6. 환경별 Seed 및 Fixture
 
-실제 SQL·Flyway 버전 번호·PostgreSQL/JPA 타입 호환성 확인은 초기화/구현 단계. 이미 적용된 migration 수정, Local DB 자동 삭제/초기화 금지. 시드 idempotency 및 Test/Local 데이터 분리.
+V1__create_auth_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 5/5 통과, 2026-12-24): users, refresh_sessions, refresh_tokens. 개발 및 통합 DB에는 미적용. 후속 번호 및 PostgreSQL/JPA 타입 호환성은 구현 및 테스트에서 확인한다. 이미 적용된 migration 수정, Local DB 자동 삭제/초기화 금지. 시드 idempotency 및 Test/Local 데이터 분리.
 
 ## 10. 요구사항 연결 및 검증 기준
 
@@ -586,8 +612,8 @@ flowchart TD
 | ADDR-01 | addresses,orders | 소유권/주소 스냅샷 |
 | REST-01~02,MENU-01 | categories,restaurants,menus,reviews | 카테고리·활성 공개 |
 | CART-01 | carts,cart_items,menus,restaurants | 한 음식점·수량·교체 |
-| ORD-01~02,ADR-06 | orders,order_items,order_status_history | 계산·최소금액·배달비·전이·스냅샷 |
-| PAY-01~02 | payments,payment_attempts,orders | 테스트 승인·실패·취소·조회 |
+| ORD-01~02,ADR-06/09 | orders,order_items,order_status_history,idempotency_requests | 계산·최소금액·배달비·전이·스냅샷 |
+| PAY-01~02 | payments,payment_attempts,orders,idempotency_requests | 테스트 승인·실패·취소·조회 |
 | OWN-01~03 | restaurant_owners,menus,restaurants,orders,management_audit_logs | 1:1 배정·주문·설정 |
 | REV-01~02 | reviews,orders,management_audit_logs | 완료 주문 리뷰 평생 하나/공개·삭제 |
 | ADM-01~02 | users,restaurants,orders,payments,reviews,audit | 관리 및 기본 통계 |
@@ -618,12 +644,12 @@ DBT는 예정 테스트 ID이며 실행·통과 증빙은 아니다. TEST_PLAN�
 
 | 항목 | 결정 필요 |
 |---|---|
-| 인증 | Refresh 형식/TTL·회전·폐기·동시 탭·쿠키/CSRF·Access Token 즉시 무효화 |
-| 가격/입력 | 수량 1~99 제안, 단가/가격 상한, 0원 메뉴 허용 여부, 최소금액은 상품 합계 기준 권고 |
+| 인증 | Refresh 구체 형식·쿠키 속성/동시 탭·재사용 대응; TTL/회전/CSRF/폐기 세션 Access 차단 확정 |
+| 가격/입력 | ADR-11 금액/수량 상한 확정; 비밀번호 바이트 제한 및 PG 상한 검증 |
 | 계정·배정·비활성 | 미배정 OWNER·음식점 준비 상태, 재배정/비활성 권한 및 진행 중 거래 충돌 |
 | 외부 API | 주소/PG 제공업체·식별자 길이·조회/멱등/취소·만료/웹훅 |
 | 결제 복구 | 미확정 주문 종료 시점, 안전한 재시도, 보정 실행 주체 및 이중 외부 거래 예외 기록 |
-| 리뷰 | 내용 필수 여부/숨김 사유, 재작성 불가는 확정 |
+| 리뷰 | 본문 선택/최대 1000자, 사유/버전 필수 및 재작성 금지 확정; 사유 노출 범위 검토 |
 | 기술 | 실제 PostgreSQL/JPA 타입·버전, Flyway DDL, 인덱스/경합 테스트 |
 
-API.md에서는 HTTP 엔드포인트·요청/응답·인증·역할·검증·오류·동시성 계약을 설계한다. 음식점별 배달비/최소 주문금액 조회·설정 및 주문 최소금액 검증을 명시하고, 기존 문서의 D-04 등 이전 제안을 ADR-04~07과 일치하도록 후속 갱신한다. 이 파일은 설계 초안이며 DB·테이블을 생성하거나 SQL, 실제 테스트, 외부 PG 연결을 수행하지 않았다. Mermaid 도식과 실제 DDL 호환성은 구현 환경에서 검증한다.
+API.md에서는 HTTP 엔드포인트·요청/응답·인증·역할·검증·오류·동시성 계약을 설계한다. 음식점별 배달비/최소 주문금액 조회·설정 및 주문 최소금액 검증을 명시하고, 2026-12-24 정합성 검토에서 기존 문서 및 ADR-08~11을 반영했다. 이 파일은 설계 기준이며 첫 인증 SQL은 격리 Testcontainers에서 적용·테스트 5/5 통과했다. 개발/통합 DB에는 아직 적용하지 않았다. 나머지 도메인 DB·테이블 및 외부 PG 연결은 미구현이다. Mermaid 도식과 실제 DDL 호환성은 구현 환경에서 검증한다.

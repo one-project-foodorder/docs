@@ -15,10 +15,10 @@ FoodOrder의 핵심 사용자 주문 흐름이 실제 연결된 서비스로 정
 
 | ID | 확정 사항 | 실행 기준 |
 |---|---|---|
-| TP-D01 | JUnit/Spring 통합·Postman 검증 + 브라우저 핵심 흐름 수동 테스트 우선 | P0 브라우저 자동화(Playwright 등)는 기본 필수로 도입하지 않는다. 자동화가 도움이 되는 경우 P0 이후 별도 판단 |
+| TP-D01 | JUnit 6/Spring 통합·Postman 검증 + 브라우저 핵심 흐름 수동 테스트 우선 | P0 브라우저 자동화(Playwright 등)는 기본 필수로 도입하지 않는다. 자동화가 도움이 되는 경우 P0 이후 별도 판단 |
 | TP-D02 | Testcontainers + PostgreSQL 자동 DB 통합 테스트 | 개발(Local) DB와 완전히 분리. 실제 PostgreSQL 제약 및 Flyway, TX, 동시성 검증. 버전/라이브러리 호환·Windows Docker Desktop 동작 확인 후 구현 |
 
-JUnit/Spring 테스트, Postman, 브라우저, PostgreSQL, Docker Compose는 기존 합의의 도구 및 실행 환경을 유지한다. Testcontainers는 사용자가 선택한 신규 테스트 의존성이며 설치/실행/호환성 검증은 아직 하지 않았다. 기존 여덟 문서는 이번 문서 작성에서 변경하지 않고, 이전 자동 DB 환경 후보가 충돌할 경우 TP-D02를 적용한다.
+ADR-12에 따라 Spring Boot 4.2.x 및 JUnit 6을 사용한다. 기존 JUnit 5 계획을 대체하고 Postman, 브라우저, PostgreSQL 18, Docker Compose 및 기존 테스트 범위를 유지한다. Testcontainers는 사용자가 선택한 신규 테스트 의존성이며 설치/실행/호환성 검증은 아직 하지 않았다. 이전 자동 DB 환경 후보가 충돌할 경우 TP-D02를 적용한다.
 
 ### 1.2 적용할 확정 정책
 
@@ -26,7 +26,7 @@ JUnit/Spring 테스트, Postman, 브라우저, PostgreSQL, Docker Compose는 기
 |---|---|
 | ADR-01/ AP-D02 | Access Token 15분, Refresh 세션 최초 로그인 기준 최대 7일. 새로고침 시 유효 세션 복구, 회전으로 절대 만료 미연장 |
 | ADR-02/04 | OWNER↔음식점 현재 배정 1:1, 다른 음식점 관리 불가 |
-| ADR-03 | Docker Compose 동일 오리진 프록시 |
+| ADR-03 | Docker Compose 동일 오리진 Caddy 프록시(ADR-12) |
 | ADR-05 | 대표 카테고리 한 개 |
 | ADR-06/AP-D03 | 음식점별 배달비/최소 주문금액 설정, 상품 합계 기준 최소금액 검사, 주문 당시 금액 스냅샷 |
 | ADR-07/AP-D04 | 별점 1~5 필수, 본문 선택, 삭제 후 해당 주문의 리뷰 재작성 불가 |
@@ -34,7 +34,7 @@ JUnit/Spring 테스트, Postman, 브라우저, PostgreSQL, Docker Compose는 기
 | AP-D05 | 외부 주소/PG 제공업체는 실제 연동 전 공식 이용 조건 조사 후 선정; 라이브 결제 금지 |
 | UI-D01~04 | FoodOrder 임시 이름, 고객 모바일 우선 반응형, 밝은 오렌지/음식 사진 방향, 관리자 PC 사이드바/테이블 |
 
-구체 Refresh 형식/회전 재사용·다중 탭·Access 즉시 폐기, 값 상한/비활성화 일부 조건, PG 계약, 주소 후보 검증, 보정 주기, UI 색·수치는 문서상 제안 또는 후속 확정이다. 제안 정책에 의존하는 케이스는 확정된 계약에 맞게 업데이트하기 전까지 BLOCKED 또는 해당 하위 검증을 분리한다.
+구체 Refresh 형식/회전 재사용·다중 탭, 비활성화 일부 조건, PG 계약, 주소 후보 검증, 보정 주기, UI 색·수치는 문서상 제안 또는 후속 확정이다. 제안 정책에 의존하는 케이스는 확정된 계약에 맞게 업데이트하기 전까지 BLOCKED 또는 해당 하위 검증을 분리한다.
 
 ## 2. 테스트 전략, 환경 및 도구
 
@@ -42,17 +42,17 @@ JUnit/Spring 테스트, Postman, 브라우저, PostgreSQL, Docker Compose는 기
 
 | 레벨 | 목적 | 실행 도구/환경 | 대표 검증 |
 |---|---|---|---|
-| UNIT | 비즈니스 순수 로직 | JUnit 5, 필요한 mock | 가격 계산·최소금액·상태 전이·리뷰 규칙 |
+| UNIT | 비즈니스 순수 로직 | JUnit 6, 필요한 mock | 가격 계산·최소금액·상태 전이·리뷰 규칙 |
 | SPRING | 컨트롤러, 인증 및 서비스 연결 | Spring 테스트, MockMvc 등 적합 도구(구체 호환성 확인) | JSON 입력·역할/소유권·오류 |
 | DB-INT | 실제 PostgreSQL DB 동작 | Testcontainers PostgreSQL + Flyway + JPA | 유일/FK/CHECK, 롤백, 경합, 스냅샷 및 이력 |
 | ADAPTER-MOCK | 실패/타임아웃/외부 성공 후 내부 실패 재현 | 테스트용 어댑터/대역 + Test DB | 결제 미확정·조회·보정·중복 방지 |
-| API-MANUAL | 독립 API 요청 및 서버 동작 확인 | Postman(Local/Test), 허용된 로컬 URL | 55개 API 정상/실패/권한·응답 계약 |
+| API-MANUAL | 독립 API 요청 및 서버 동작 확인 | Postman(Local/Test), 허용된 로컬 URL | 57개 API 정상/실패/권한·응답 계약 |
 | EXT-TEST | 실제 제공업체 테스트 기능 확인 | Desktop 브라우저/Postman 등 계약상 허용 방법, 테스트 계정/키 | 주소 검색 및 외부 TEST 승인·조회·취소 |
 | UI-MANUAL/E2E | 실제 사용 흐름 및 예외 | 브라우저 PC/모바일 에뮬레이션/가능한 실제 기기 | 25개 P0 화면, 역할별 핵심 순서·UX |
 | ENV | 재현성 및 데이터 보존 | Docker Desktop, Compose, DBeaver/허용된 읽기 검증 | Local 및 동일 오리진 Compose, DB 재시작 |
 | REGRESSION | 기존 핵심 흐름 유지 | 위 레벨의 재실행 | 기능 PR/통합 안정화/후속 실험 전후 |
 
-Testcontainers의 실제 구동과 PostgreSQL 이미지/Java·Spring 호환성은 초기화 시 검증한다. 자동 DB 테스트에서 지원되는 운영 환경이면 운영용과 같은 PostgreSQL 주요 버전 사용을 권고하지만 정확한 버전은 아직 확정하지 않았다. Docker Desktop 연결 실패 시 결과를 BLOCKED로 기록하고 설정을 해결한다. Local DB를 대신 연결해 자동 삭제/초기화하지 않는다.
+Testcontainers의 실제 구동과 PostgreSQL 이미지/Java·Spring 호환성은 초기화 시 검증한다. 자동 DB 테스트는 개발용 PostgreSQL 18과 같은 주요 버전을 목표로 하며 호환되는 정확한 이미지 태그는 초기화 시 검증·고정한다. Docker Desktop 연결 실패 시 결과를 BLOCKED로 기록하고 설정을 해결한다. Local DB를 대신 연결해 자동 삭제/초기화하지 않는다.
 
 ### 2.2 환경 구분
 
@@ -67,7 +67,7 @@ Testcontainers의 실제 구동과 PostgreSQL 이미지/Java·Spring 호환성�
 - Testcontainers는 자동 테스트 전용 새 DB 인스턴스를 사용하고 기존 Local JDBC URL/스키마 및 볼륨에 접속하지 않는다. 테스트 런너가 연결 정보를 해당 컨테이너에서 공급하도록 설정. 실패 시 종료/정리 범위 확인. 재사용 사용 여부는 안전 검증 전 기본 미사용 권고.
 - 단위 테스트는 DB/외부 PG 호출 없이 실행 가능하도록 분리. 동시성 검증은 실제 서로 독립 트랜잭션·연결 사용, 단일 테스트 TX가 동시성을 가리는 방식 주의.
 - Local/Compose 환경과 자동 DB에서 Flyway 마이그레이션 동일 파일 사용. 테스트만의 데이터는 fixture로 분리. 영속 볼륨 합의 없이 삭제하지 않는다.
-- Windows 시작, Mac mini 점검 후 동일 실행 경로에서 실제 장치/아키텍처 확인. Mac 검증 미완료는 추후 명시하고 Windows 결과로 대체 단정 금지.
+- Windows 및 Mac mini ARM64 기본 런타임 검증 완료. 실제 앱/Compose/DB 검증은 각 환경에서 별도로 기록한다.
 - 브라우저 수동 검증: 고객 320,390,768,1280,1440px 권고 점검, 관리자 1280/1440 PC 및 좁은 화면 열람 기준; 브라우저/버전/실제 기기 여부 기록. 기본 Chrome 계열 로컬 검증 권고, 타 환경은 추후 추가.
 - Postman 환경에는 baseUrl(로컬/통합 별도), 테스트 계정 변수, 동적 주문 ID/버전/키를 사용. 비밀값·토큰은 공개 컬렉션/커밋/결과 캡처에서 제거. 테스트 DB 또는 가상 데이터만 요청.
 
@@ -168,7 +168,7 @@ fixture의 승인 완료는 SIMULATED이며 실제 TEST 승인 성공으로 간�
 
 ## 5. 기능별 테스트 추적 및 구체 사례
 
-기존 FEATURES T-ID를 그대로 보존한다. 표에서 T- 접두 그룹 범위는 해당 그룹의 모든 기존 하위 사례를 의미하며 각 단계의 조건·검증을 아래 실행 매트릭스/API·DB·UI/E2E와 연결한다. 상세 API 55개 및 DB/UI/통합 행렬은 후속 절에서 정의. 모든 사례 초기 상태 NOT_RUN.
+기존 FEATURES T-ID를 그대로 보존한다. 표에서 T- 접두 그룹 범위는 해당 그룹의 모든 기존 하위 사례를 의미하며 각 단계의 조건·검증을 아래 실행 매트릭스/API·DB·UI/E2E와 연결한다. 상세 API 57개 및 DB/UI/통합 행렬은 후속 절에서 정의. 모든 사례 초기 상태 NOT_RUN.
 
 | 기능 / 기존 테스트 ID | 사전 조건 및 실행 | 성공/실패 예상 |
 |---|---|---|
@@ -197,9 +197,9 @@ fixture의 승인 완료는 SIMULATED이며 실제 TEST 승인 성공으로 간�
 | OPT-01, T-OPT-01 (P1) | 찜/필터/통계/업로드/소셜/알림 개별 채택 | 채택 후 별도 정상·실패·권한·회귀 테스트 |
 | EXP-01, T-EXP-01-01~03 (P2) | 동일 환경 기준선/회귀/복구/비용·권한 | 실험 승인·측정·기록·채택 판단 |
 
-신규 확정 ADR-06의 OWNER 주문 설정 테스트(T-OWN-02-06 확장 후보): R1 O1이 A41에서 배달비/최소금액 변경→신규 Cart/Preview/Order 반영 및 기존 스냅샷 보존; 음수/타인/이전 버전·미인가 변경 거절. ADR-01 갱신 세부 테스트와 1:1 OWNER 배정은 §6~8에서 분리한다. 기존 테스트 ID 자체를 수정하지 않는다.
+신규 확정 ADR-06의 OWNER 주문 설정 테스트(T-OWN-02-06): R1 O1이 A41에서 배달비/최소금액 변경→신규 Cart/Preview/Order 반영 및 기존 스냅샷 보존; 음수/타인/이전 버전·미인가 변경 거절. ADR-01 갱신 세부 테스트와 1:1 OWNER 배정은 §6~8에서 분리한다. 기존 테스트 ID 자체를 수정하지 않는다.
 
-## 6. API 전수 테스트 (55개 HTTP endpoint)
+## 6. API 전수 테스트 (57개 HTTP endpoint)
 
 규약: 아래 경로는 /api 접두어 생략. G=비회원, C=CUSTOMER, O=OWNER, A=ADMIN, U=인증 계정, S=서버 내부. 예시는 API.md 계약의 응답 코드 기준이며 아직 세부 정책이 제안인 경우 확정 이후 실행. 모든 보호 API에서 인증 누락/다른 역할/타인 ID/비활성 계정을 별도 파라미터화 테스트하여 상태와 DB 미변경을 확인한다. 본문/경로/쿼리/헤더 입력과 JSON DTO 필드까지 검사한다.
 
@@ -227,8 +227,8 @@ fixture의 승인 완료는 SIMULATED이며 실제 TEST 승인 성공으로 간�
 | TP-API-A20 | PATCH /cart/items/{itemId} | C 본인 항목 200 | 타인 404, 0/음수 400, 버전 409 |
 | TP-API-A21 | DELETE /cart/items/{itemId} | C 삭제 200 | 타인 404/버전 409, 품절 항목도 삭제 가능 |
 | TP-API-A22 | DELETE /cart/items | C 전체 삭제 200 | 버전 충돌 409, 타인 데이터 미변경 |
-| TP-API-A23 | POST /orders/preview | C 유효 주소·버전 200 | 최소금액 미달/품절/경합 409, 타 주소 404 |
-| TP-API-A24 | POST /orders | C preview·키 201 또는 기존 200 | 위조/가격·정책 변동/중복키 다른 입력 400/409, 신규 주문 없음 |
+| TP-API-A23 | POST /orders/preview | C 유효 주소·버전 200 및 5분 서명 토큰 필수 | 최소금액 미달/품절/경합 409, 타 주소 404 |
+| TP-API-A24 | POST /orders | C preview·키 201 또는 기존 200 | 토큰 누락/만료/위조·가격/정책 변동·중복키 다른 입력 400/409, 신규 주문 없음 |
 | TP-API-A25 | GET /orders | C 본인 200 Page | 다른 고객 데이터 없음, 필터/페이지 오류 400 |
 | TP-API-A26 | GET /orders/{orderId} | C 본인 200 스냅샷 | 타인 404, 주문·결제 상태 구분 |
 | TP-API-A27 | POST /orders/{orderId}/cancel | C 본인 PENDING 200/202 | 접수 이후/경합 409, 타인 404, 취소 추적 |
@@ -252,14 +252,16 @@ fixture의 승인 완료는 SIMULATED이며 실제 TEST 승인 성공으로 간�
 | TP-API-A45 | DELETE /reviews/{reviewId} | C 본인 204 | 타인 404, UQ 보존, 공개 제외 |
 | TP-API-A46 | GET /admin/dashboard | A 실제 DB 기준 200 | C/O 403, 0건과 오류 구분 |
 | TP-API-A47 | GET /admin/users | A 200 | C/O 차단, 토큰/해시 없음 |
-| TP-API-A48 | PATCH /admin/users/{userId}/active | A 허용 상태 200 | 진행 거래/상태 충돌 409(정책 확정 후), 타 역할 거절 |
+| TP-API-A48 | PATCH /admin/users/{userId}/active | A 상태·버전·사유 200 | 진행 거래/버전 충돌 409, 사유 누락 400, 타 역할 거절 |
 | TP-API-A49 | GET /admin/restaurants | A 200 | 타 역할 403, 필터 오류 |
-| TP-API-A50 | PATCH /admin/restaurants/{restaurantId}/active | A 허용 변경 200 | 진행 거래/버전 충돌 409, 기존 스냅샷 유지 |
+| TP-API-A50 | PATCH /admin/restaurants/{restaurantId}/active | A 변경·버전·사유 200 | 진행 거래/버전 충돌 409, 사유 누락 400, 기존 스냅샷 유지 |
 | TP-API-A51 | GET /admin/orders | A 전체 허용 목록 200 | C/O 403, 상태/페이지 검증 |
 | TP-API-A52 | GET /admin/orders/{orderId} | A 200 상세 | 타 역할 403, 민감값 제외 |
 | TP-API-A53 | GET /admin/payments | A 200 확인 필요 거래 | 타 역할 403, 승인/환불 임의 작업 없음 |
 | TP-API-A54 | GET /admin/reviews | A 200 관리 상태 | 타 역할 차단, 숨김/삭제 구분 |
-| TP-API-A55 | PATCH /admin/reviews/{reviewId}/visibility | A 숨김/해제 200 | C/O 403, 삭제 리뷰/상태 충돌, 집계 일관 |
+| TP-API-A55 | PATCH /admin/reviews/{reviewId}/visibility | A 숨김/해제·버전·사유 200 | C/O 403, 사유 누락 400, 삭제 리뷰/버전 충돌, 집계 일관 |
+| TP-API-A56 | GET /owner/menus/{menuId} | O 배정 상세 200(비활성 포함) | 타 음식점/없는 ID 404, 미배정/타 역할 403, 변경 없음 |
+| TP-API-A57 | GET /reviews/{reviewId} | C 본인 상세 200(숨김 표시) | 타인/삭제/없는 ID 404, 타 역할 403, 변경 없음 |
 
 내부 서비스 S01/S02는 공개 HTTP endpoint가 아니며 통합/결제 대역 테스트에서 검증한다. 결제 승인·조회·취소 경로, PG 리다이렉트/웹훅 및 실제 제공자 계약은 업체 선정 뒤 부록에 추가. 422는 명시 실패가 확인된 PG 승인 결과이며 202는 확인 중 응답이므로 HTTP 오류와 혼동하지 않는다. 일반 응답 유실은 202를 반환하지 못할 수 있어 상태 조회를 자체 검증한다.
 
@@ -276,7 +278,7 @@ fixture의 승인 완료는 SIMULATED이며 실제 TEST 승인 성공으로 간�
 | API-T07 | A29 응답 유실/명시 실패/동시 | 202/422 또는 기존 상태, 실제 승인 중복 없음 |
 | API-T08 | A27/A35 승인 취소 응답 유실 | 주문 종료 및 결제 상태 분리 |
 | API-T09 | A27/A36 동시 및 건너뛰기 | 한 전이 및 409 |
-| API-T10 | A42/A45 미완료/타인/중복·삭제 후 재작성 | 404/409, UQ |
+| API-T10 | A42/A45/A57 미완료/타인/중복·삭제 후 재작성·삭제 리뷰 상세 차단 | 404/409, UQ |
 | API-T11 | A55 숨김/해제, 권한 조작 | 공개 리뷰/평점 일치 |
 | API-T12 | A48/A50 진행 거래 비활성 | 확정 정책에 따라 차단, 이력 보존 |
 | API-T13 | A08/PG/일반 조회 외부 오류/빈/서버 실패 | 별도 응답 상태, 민감값 없음 |
@@ -293,7 +295,7 @@ fixture의 승인 완료는 SIMULATED이며 실제 TEST 승인 성공으로 간�
 | DBT-02 | 같은 유효 Refresh 토큰을 동시에 회전, 별도 폐기 세션 갱신 시도 | DB-03 확정 후 단일 유효 회전 흐름, 폐기/만료 갱신 거절, token_hash 및 소비 이력 |
 | DBT-03 | O1→R1 이후 O1→R2, O2→R1 배정 시도 | 양방향 PK/UQ, 기존 배정 유지, 서로 다른 두 정상 배정은 가능 |
 | DBT-04 | 없는 카테고리 FK, R1 카트에 R2 메뉴, 메뉴 소속 불일치 | FK/복합 FK 차단, 실패 TX의 기존 카트 유지 |
-| DBT-05 | quantity 0/-1/확정 상한+1, 음수 메뉴/배달/최소금액, 금액 오버플로 경계 | CHECK/서비스 검증, 불법 행 없음. 실제 상한은 확정 후 |
+| DBT-05 | quantity 0/-1/확정 상한+1, 음수 메뉴/배달/최소금액, 금액 오버플로 경계 | CHECK/서비스 검증, 불법 행 없음. ADR-11 상한 및 DBT-20 기준 |
 | DBT-06 | R1 M2×2(14,000), M1+M2(15,000), 설정 변경 후 이전 프리뷰 제출 | 미달 차단, 경계 동일 허용, 새로운 설정 재확인, 기존 주문 unchanged |
 | DBT-07 | C1 주문에 C2 주소/카트 ID 사용 | 본인 소유 서비스 검증 및 복합 FK 위반, 신규 주문 없음 |
 | DBT-08 | 동일 제출키/다른 정규 입력, 동일 카트/버전 독립 동시 TX | creation key UQ/기존 반환, 다른 입력 409, 동일 미종료 주문 중복 방지, 부분 UQ 설계 확정 후 검증 |
@@ -305,7 +307,7 @@ fixture의 승인 완료는 SIMULATED이며 실제 TEST 승인 성공으로 간�
 | DBT-14 | 깨끗한 DB 마이그레이션, Seed 2회, 재시작 | 적용 이력 일치 및 가상 데이터량/주문/상태 보존, 중복 없음. 영속 볼륨 재시작은 별도 Compose 시험 |
 | DBT-15 | 인증/결제/관리 변경 후 허용된 열·로그 점검 | hash 사용, 원문 password/token/key/card 없음, 관리 감사 JSON 제한 |
 
-### 7.1 추가 제약 점검표 (17개 테이블)
+### 7.1 추가 제약 점검표 (18개 테이블)
 
 | 엔티티 | 주요 검증 |
 |---|---|
@@ -326,6 +328,7 @@ fixture의 승인 완료는 SIMULATED이며 실제 TEST 승인 성공으로 간�
 | payment_attempts | 유일한 요청키, 외부 호출 전 기록, 시도/조회/취소 결과 추적 |
 | reviews | 주문 평생 1행, rating 1~5, 본문 선택·숨김·삭제 |
 | management_audit_logs | 실제 성공 관리 변경 이력 및 허용된 비민감 JSON 필드 |
+| idempotency_requests | actor/operation/client_key 유일, 요청 해시, 주문 연결 및 외부 시도 분리 |
 
 ### 7.2 동시성 테스트 구체 절차
 
@@ -337,6 +340,19 @@ fixture의 승인 완료는 SIMULATED이며 실제 TEST 승인 성공으로 간�
 6. fixture를 격리 환경에서만 정리하며 실패 증빙을 남긴다. 결과가 비결정적이면 여러 번 재현하되 경쟁 요청의 수와 결과를 기록한다.
 
 경합 우선 조합: 동일 이메일/OWNER 배정/카트 추가·교체/동일 제출/접수·취소/승인·취소/리뷰 생성/Refresh 회전. 토큰 다중 탭·동일 키의 저장 세부 방식 및 외부 PG 멱등 계약은 확정 전 BLOCKED 하위 항목으로 표시.
+
+### 7.3 ADR-08~11 추가 검증(모두 NOT_RUN)
+
+| ID | 검증 | 기대 결과 |
+|---|---|---|
+| DBT-16 | idempotency_requests 동시 생성, 같은 키/다른 입력, 사용자·작업 범위 분리 | 유일 제약, 동일 요청 상태 반환, 409 충돌, 외부 승인 중복 없음 |
+| DBT-17 | A23 토큰 5분 경계·위조·누락·가격/주소 변경, A24 재전송 | 미유효 토큰 신규 주문 거절, 최신 데이터 독립 검증, 기존 키 재전송은 새 주문 없음 |
+| DBT-18 | A48/A50/A55 stale version 및 ABA, 사유 누락, 고객 리뷰 수정 경합 | 409/400, 허용 상태만 변경, 감사 이력 일치 |
+| DBT-19 | 미배정/비활성 OWNER 음식점 신규 주문, 진행 거래 중 비활성화 | 신규 주문 차단, 기존 거래 보존 및 비활성화 거절 |
+| DBT-20 | 수량 1/30/0/31, 카트 30/31종, 메뉴 0/1/200000/200001원, 배달비 0/20000/20001원, 최소금액 0/100000/100001원, 총액 1000000/1000001원, 본문 1000/1001자 | 승인된 규칙과 DTO/DB/서비스 동일 |
+| SEC-ADR08 | 로그아웃 세션에 발급된 만료 전 Access 재사용, 다른 활성 세션 접근 | 폐기 세션 거절, 별도 활성 세션 유지 |
+
+기존 API/화면/기능 ID를 유지한다. 추가 테스트는 실제 구현 및 실행 후 결과 기록.
 
 ## 8. 인증·인가·입력 및 민감 데이터 검증
 
@@ -475,7 +491,7 @@ UI_DESIGN.md 25개 P0 화면의 정상·오류·인증·접근 상태를 확인�
 ### E2E-07 — 실행 환경·반응형·보안·재현성
 
 - Local 안내로 직접 실행→Compose 동일 오리진 통합 실행→역할별 UI 및 새로고침/갱신→Postman/DB 확인→DB 일반 재시작→기존 데이터 및 시드 중복 없음 검증. 브라우저 화면 폭/오류 상태 및 공개 저장소 비밀 검사.
-- 기대: 준비 상태·정상 연결, API/SPA 경로 겹침 없음, DB 영속/자동 Test DB 분리, 반응형/권한·세션 복구, 민감 로그·토큰 원문 없음. Windows 환경 기록; Mac mini 점검은 후속 진행.
+- 기대: 준비 상태·정상 연결, API/SPA 경로 겹침 없음, DB 영속/자동 Test DB 분리, 반응형/권한·세션 복구, 민감 로그·토큰 원문 없음. Windows/macOS 환경별 실제 실행 기록; 현재 앱/Compose 검증은 NOT_RUN.
 - 연계: DBT-14~15, API-T13~14, UI-T03~04/15~16 및 NFR-01~10.
 
 ## 12. 비기능 요구사항 검증
@@ -524,8 +540,8 @@ UI_DESIGN.md 25개 P0 화면의 정상·오류·인증·접근 상태를 확인�
 | 기존 기준 | 본 문서 위치 |
 |---|---|
 | FEATURES 24개 기능 및 T-그룹 | §5 |
-| API 55개 A01~55 및 API-T01~14 | §6 |
-| ERD DBT-01~15와 17개 테이블 | §7 |
+| API 57개 A01~57 및 API-T01~14 | §6 |
+| ERD DBT-01~20와 18개 테이블 | §7 |
 | 인증/권한 및 비밀·개인정보 | §8 |
 | PAY/ADDR 실제 TEST 및 대역 | §9 |
 | UI-T01~16 / 25개 P0 화면 | §10 |
