@@ -63,3 +63,12 @@ Mac mini ARM64에서 초기 FE/BE 및 격리된 Docker DB/통합 웹 실행의 �
 - V3 검증: Flyway 적용 순서, 카트 유일성·음식점 혼합 방지·수량, 고객 주소/카트 소유 참조, 주문 금액 산식·최소금액, 요청 키·카트 버전별 진행 주문 부분 유일성, 주문 항목 음식점 일치·행 금액, 스냅샷 유지, 종료 의사·시각 제약, 상태 이력의 행 단위 허용 전이.
 - 격리 PostgreSQL 18.7 Testcontainers만 검증. 기존 개발/통합 DB에는 V1~V3 미적용. 실제 서비스 권한, 최신 가격 및 카트 총종류 검증, 주문 상태와 이력의 트랜잭션 일관성, 결제 연동은 후속 구현·검증 대상이다.
 - 다음: V4 결제 집약 상태·멱등 요청·호출 이력 3개 테이블.
+
+## 2026-12-24 — V4 결제·멱등성 스키마 검증
+
+- 범위: ERD §4.14/4.15/4.18, PAY-01~02, ADR-09/11. 브랜치 backend feature/payment-schema, docs docs/payment-schema. V3 기준 backend 624f461, docs b3a9d78.
+- 파일: V4__create_payment_tables.sql, PaymentSchemaIntegrationTest.java. 3개 테이블(40개 컬럼) 추가로 누적 16개/18개. 사용자 승인: 결제별 STARTED/UNKNOWN APPROVE/CANCEL 부분 유일 인덱스, QUERY 제외.
+- 검증: Java 21 직접 컴파일 성공, 사용자 Mac 일반 터미널 전체 Gradle 테스트 BUILD SUCCESSFUL (14초). JUnit XML 직접 확인: 전체 35개(기존 25개, 신규 10개) 통과, 실패/오류/건너뜀 0개. V1~V3 SHA-256 유지, V1~V4 소스와 빌드 리소스 일치.
+- V4 검증: Flyway 적용 순서, 주문당 결제 유일성, LIVE 금지, 금액 및 승인/취소 필드, 승인 거래 참조 유일성, 요청 키 범위와 해시, 미확정 변경 시도 중복 차단 및 QUERY 허용, 시도 참조/부모 동일 결제/자기 참조 제한, 연산·결과·금액 제약.
+- 격리 PostgreSQL 18.7 Testcontainers만 검증. 기존 개발/통합 DB에는 V1~V4 미적용. 실제 PG 업체 선정·호출, 주문 금액 일치, 승인 상태 전이·경합·복구 서비스, 멱등 응답 처리는 후속 구현 및 검증 대상이다.
+- 다음: V5 리뷰 및 관리 변경 감사 로그 2개 테이블.

@@ -331,7 +331,7 @@ UQ(order_id,menu_id), 복합 FK(order_id,restaurant_id)→orders(id,restaurant_i
 
 - order_id UQ; 주문 생성과 같은 TX에서 READY 행 생성(부모에 자식 존재는 FK만으로 보장하지 못하므로 서비스 확인).
 - UQ(environment,provider,approved_provider_payment_id) 부분 유일 인덱스(승인 식별자 존재 시).
-- expected_amount=orders.total_amount은 서비스로 검증. 승인 금액 존재 시 expected_amount와 일치; 취소 금액은 승인 금액 이하. 전액 취소만 지원하는 MVP에서 CANCELED는 검증된 취소 금액=승인 금액 및 승인 참조 존재. 검증한 승인 정보를 덮어쓰지 않는다.
+- expected_amount=orders.total_amount은 서비스로 검증. 승인 금액 존재 시 expected_amount와 일치; 취소 금액은 승인 금액 이하. 전액 취소만 지원하는 MVP에서 CANCELED는 검증된 취소 금액=승인 금액 및 승인 참조 존재. V4 CHECK는 승인 금액·참조·승인 시각의 동시 존재, 승인 상태와 승인 정보 일치 및 CANCELED 전액 취소 시각을 검증한다. 검증한 승인 정보를 덮어쓰지 않는 정책은 서비스에서 보장한다.
 - TEST는 실제 외부 테스트, SIMULATED는 시드/대역용. 시뮬레이션 성공을 실제 PG 연동 검증으로 인정하지 않음.
 - (status,updated_at,id) 미처리 거래 조회. 실제 카드 정보/PG 키/민감 응답 원문 금지.
 
@@ -356,7 +356,7 @@ UQ(order_id,menu_id), 복합 FK(order_id,restaurant_id)→orders(id,restaurant_i
 | updated_at | TIMESTAMPTZ | NN | 보정 결과 |
 | parent_attempt_id | BIGINT | NULL, FK payment_attempts.id | 원 시도 참조 |
 
-request_id UQ, 동일 요청 키의 종류/금액/거래 충돌 검증. 부모 시도 동일 payment 여부 검증. (payment_id,operation,started_at DESC,id), (result,started_at) 인덱스. 결제 상태를 조건부로 선점하여 진행 중 변경 호출을 하나로 제한하고 필요 시 payment_id 기준 STARTED/UNKNOWN 변경 시도의 부분 유일 인덱스 검토(조회 호출 제외 및 보정으로 기존 시도 결과를 먼저 확정). 조회의 SUCCEEDED는 조회 성공일 뿐 승인 성공이 아님. 외부 금액·주문번호·거래 상태 계약 검증 뒤 payments 반영. 실제 PG에서 예외적인 이중 승인이 확인되면 이력을 숨기지 않고 별도 정합성 보정 대상으로 보존하도록 구현 상세를 설계.
+request_id UQ, 동일 요청 키의 종류/금액/거래 충돌 검증. 부모 시도 동일 payment 여부는 V4 복합 FK로 검증하고 자기 자신 참조를 금지한다. 다단계 순환 및 멱등 요청의 대상 주문 일치는 서비스에서 검증. (payment_id,operation,started_at DESC,id), (result,started_at) 인덱스. 결제 상태를 조건부로 선점하여 진행 중 변경 호출을 하나로 제한하고 V4에서 payment_id 기준 STARTED/UNKNOWN APPROVE/CANCEL 시도의 부분 유일 인덱스를 적용(2026-12-24 사용자 승인; QUERY 제외 및 보정으로 기존 시도 결과를 먼저 확정). 조회의 SUCCEEDED는 조회 성공일 뿐 승인 성공이 아님. 외부 금액·주문번호·거래 상태 계약 검증 뒤 payments 반영. 실제 PG에서 예외적인 이중 승인이 확인되면 이력을 숨기지 않고 별도 정합성 보정 대상으로 보존하도록 구현 상세를 설계.
 
 ### 4.16 reviews — 리뷰 (REV-01~02, ADR-07)
 
@@ -408,7 +408,7 @@ target_id는 다형 논리 참조이므로 실제 대상 존재/소유권은 서
 | created_at | TIMESTAMPTZ | NN | 처음 접수 |
 | updated_at | TIMESTAMPTZ | NN | 상태 갱신 |
 
-UQ(actor_id,operation,client_key); 동일 키/다른 입력은 409, 같은 입력은 기존 주문 또는 현재 진행/확정 결과 반환. 기존 키는 토큰 만료와 별도로 해당 요청자의 소유권과 해시를 검사해 안전하게 조회한다. 신규 주문에는 유효 토큰 필수. 주문 생성의 기록과 orders.creation_request_id는 같은 TX에서 연결; 외부 효과 호출 전 선점과 요청/주문 참조를 영속화한다. payment_attempts.idempotency_request_id로 클라이언트 요청과 외부 시도를 연결하고 request_id 및 provider_idempotency_key는 개별 호출 식별에 사용하며 재전송은 새 승인 호출로 이어지지 않는다. 실제 외부 상태 불명확 시 기존 거래 조회/보정으로 복구. 요청의 개인정보·토큰·PG 원문은 기록하지 않는다. 레코드 수명과 실패/복구 상세는 PG 조건 및 구현 테스트 전 확정. 안전한 보존/정리 규칙 확정 전 삭제 금지.
+UQ(actor_id,operation,client_key); V4에서 요청 해시의 빈 바이트 배열 금지. 동일 키/다른 입력은 409, 같은 입력은 기존 주문 또는 현재 진행/확정 결과 반환. 기존 키는 토큰 만료와 별도로 해당 요청자의 소유권과 해시를 검사해 안전하게 조회한다. 신규 주문에는 유효 토큰 필수. 주문 생성의 기록과 orders.creation_request_id는 같은 TX에서 연결; 외부 효과 호출 전 선점과 요청/주문 참조를 영속화한다. payment_attempts.idempotency_request_id로 클라이언트 요청과 외부 시도를 연결하고 request_id 및 provider_idempotency_key는 개별 호출 식별에 사용하며 재전송은 새 승인 호출로 이어지지 않는다. 실제 외부 상태 불명확 시 기존 거래 조회/보정으로 복구. 요청의 개인정보·토큰·PG 원문은 기록하지 않는다. 레코드 수명과 실패/복구 상세는 PG 조건 및 구현 테스트 전 확정. 안전한 보존/정리 규칙 확정 전 삭제 금지.
 
 A23 미리보기는 5분 유효한 서버 서명 토큰으로 발급하므로 별도 저장 테이블을 추가하지 않는다. 주문 생성은 토큰·소유권 및 최신 카트/주소/가격 검증을 독립적으로 수행한다.
 
@@ -602,7 +602,7 @@ flowchart TD
 5. reviews, management_audit_logs, 추가 제약/인덱스
 6. 환경별 Seed 및 Fixture
 
-V1__create_auth_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 5/5 통과, 2026-12-24): users, refresh_sessions, refresh_tokens. 개발 및 통합 DB에는 미적용. V2__create_restaurant_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 7/7, 전체 회귀 15/15 통과, 2026-12-24): categories, restaurants, restaurant_owners, addresses, menus. V1 체크섬 유지. 개발 및 통합 DB에는 미적용. V3__create_cart_and_order_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 10/10, 전체 회귀 25/25 통과, 2026-12-24): carts, cart_items, orders, order_items, order_status_history. V1/V2 체크섬 유지. 개발 및 통합 DB에는 미적용. 후속 번호 및 PostgreSQL/JPA 타입 호환성은 구현 및 테스트에서 확인한다. 이미 적용된 migration 수정, Local DB 자동 삭제/초기화 금지. 시드 idempotency 및 Test/Local 데이터 분리.
+V1__create_auth_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 5/5 통과, 2026-12-24): users, refresh_sessions, refresh_tokens. 개발 및 통합 DB에는 미적용. V2__create_restaurant_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 7/7, 전체 회귀 15/15 통과, 2026-12-24): categories, restaurants, restaurant_owners, addresses, menus. V1 체크섬 유지. 개발 및 통합 DB에는 미적용. V3__create_cart_and_order_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 10/10, 전체 회귀 25/25 통과, 2026-12-24): carts, cart_items, orders, order_items, order_status_history. V1/V2 체크섬 유지. 개발 및 통합 DB에는 미적용. V4__create_payment_tables.sql 작성 및 격리 PostgreSQL 18.7 Testcontainers 적용·검증 완료(테스트 10/10, 전체 회귀 35/35 통과, 2026-12-24): payments, idempotency_requests, payment_attempts. V1~V3 체크섬 유지. 개발 및 통합 DB에는 미적용. 후속 번호 및 PostgreSQL/JPA 타입 호환성은 구현 및 테스트에서 확인한다. 이미 적용된 migration 수정, Local DB 자동 삭제/초기화 금지. 시드 idempotency 및 Test/Local 데이터 분리.
 
 ## 10. 요구사항 연결 및 검증 기준
 
