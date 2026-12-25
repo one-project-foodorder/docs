@@ -82,3 +82,11 @@ Mac mini ARM64에서 초기 FE/BE 및 격리된 Docker DB/통합 웹 실행의 �
 - 최종 정적 대조: V1~V5 SQL과 ERD에서 테이블 18/18개 및 컬럼 189/189개의 이름·선언 SQL 타입 일치. V1~V4 소스 SHA-256 유지, V1~V5 소스와 빌드 리소스 일치.
 - 격리 PostgreSQL 18.7 Testcontainers만 적용·검증. 기존 개발/통합 DB에는 V1~V5 미적용. 리뷰 소유권·완료 주문·관리자 권한, 삭제/숨김 상태 전이, 감사 payload 허용 목록·민감정보 검사·동일 TX 기록, 서비스 API는 후속 검증 대상이다.
 - 다음: 승인 후 V5 로컬 커밋, 작업 브랜치 develop 통합 및 비파괴 개발 DB 마이그레이션 적용.
+
+## 2026-12-24 — V1~V5 develop 통합 및 로컬 개발 DB 적용
+
+- backend V5 41f5f26, docs V5 100478f 한국어 로컬 커밋 후 사용자 Mac 일반 터미널에서 작업 브랜치 Push 및 develop PR 병합. GitHub API와 로컬 develop에서 backend 23557bd, docs ac1dc37 확인. main은 backend 61d69c4, docs 90af0a5 유지. frontend/infra 변경 없음.
+- 대상: 별도 Compose 프로젝트 foodorder-local, PostgreSQL 18.7, 호스트 127.0.0.1:5433, DB foodorder, 전용 볼륨 foodorder-local_db_data. 기존 Homebrew 5432 및 foodorder-integrated는 적용 대상 아님.
+- 실행: 프로젝트 루트의 로컬 전용 sync-schema-develop-mac.sh 및 migrate-local-db-mac.sh. 적용 전 전용 컨테이너/볼륨/포트/이력 확인, 백업 생성, Java 21로 재빌드한 JAR의 migration 리소스 비교 후 프로젝트 Flyway 라이브러리로 migrate 및 validate.
+- 사용자 일반 터미널 출력: Flyway version 1~5 성공(t) 5행, 18개 도메인 테이블과 189개 컬럼 검증 성공. 로컬 백업 파일 존재 및 권한 0600 확인. 에이전트 Docker 소켓 접근은 제한되어 DB 직접 재조회는 못 했으며 실제 적용 결과는 사용자 실행 로그에 근거한다.
+- 미검증: 통합 DB 적용 및 서비스 API 구현, DB 재시작 보존, Windows, DBeaver 직접 연결. 다음: JPA Entity/Repository 및 인증 기능 구현.
