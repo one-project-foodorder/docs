@@ -114,3 +114,13 @@ Mac mini ARM64에서 초기 FE/BE 및 격리된 Docker DB/통합 웹 실행의 �
 
 - 사용자 Mac 일반 터미널 재검증 BUILD SUCCESSFUL (30초), 실제 JUnit XML 59/59(신규 회원가입/CSRF 10/10), 실패/오류/건너뜀 0. BouncyCastle 1.85.2 실제 캐시 확인; fixture Argon2id encode 19ms/verify 18ms. V1~V5 해시 변경 없음. A01/A02 MockMvc+Testcontainers 검증 PASS, 실제 브라우저/프록시/Cookie 헤더 및 Postman은 NOT_RUN.
 - 추가 로컬 Java 21 비용 비교(동일 Spring Security crypto 7.2.0/BouncyCastle 1.85.2, fixture 비밀번호, 각 워밍업 후 3회의 중앙값, -Xmx512m): m=19456KiB/t=2/p=1 encode 16ms/verify 16ms, m=65536KiB/t=3/p=1 98/100ms, m=131072KiB/t=3/p=1 211/214ms. 단일 실행 성능이며 운영 동시 부하 검증 아님. 현재 테스트된 최소 비용 유지; 강화 선택은 다음 인증 작업에서 사용자 결정 후 재검증.
+
+
+## 2026-12-26 — A03 로그인·JWT 및 A06 본인 조회 (검증 대기)
+
+- 사용자 승인: Argon2id m=65536 KiB/t=3/p=1, HS256 환경별 32B 이상 랜덤 키, 로컬 키 신규 생성, Refresh 난수/digest/절대 만료/쿠키 및 엄격한 회전 재사용 정책. 근거: OWASP Password Storage Cheat Sheet, RFC 8725, RFC 9700 §4.14.
+- 대상: AUTH-02, USER-01, A03/A06, T-AUTH-02 및 TP-API-A03/A06. 가입의 기존 해시 검증 호환 유지(과거 해시 자동 재해시는 미구현). 기존 V1~V5 변경 없음.
+- 구현: LoginService, AccessTokens, RefreshTokenCodec, RefreshCookie, JwtConfig, SessionAuthentication, UserController. 로그인 성공 시 세션/토큰 digest 원자 저장, CSRF 세션 무효화, Access 서명/클레임/DB 검사 및 현재 사용자 역할 확인. 미구현 경로 차단 유지. 로컬 전용 키 파일 생성(0600, Git 제외, 값 기록 금지).
+- 테스트: 기존 59개에 5개 추가(정상 로그인/쿠키/digest/절대 만료/본인 조회, 잘못된 자격증명/비활성/필드 주입, CSRF/Origin, 변조·만료·aud/iss·폐기, 세 역할 및 비활성 Access 차단). 테스트 전용 별도 키. 전체 Gradle/Testcontainers 검증 전 완료/커밋/Push 금지. A04/A05, 실제 쿠키 전달 및 프론트 탭 조정, 운영 로그인 제한, 통합 환경 키/쿠키 분리는 후속 단계.
+- 검증: Mac Darwin arm64, Java 21 캐시 라이브러리 직접 컴파일 PASS(테스트 포함), 두 저장소 diff --check PASS. Gradle Wrapper --offline test는 ~/.gradle/wrapper 잠금 파일 접근 제한(Operation not permitted)으로 테스트 시작 전 BLOCKED. 일반 Mac 터미널에서 전체 테스트(예상 64개) 재실행 필요. 기존 DB/통합 컨테이너/원격 작업 없음.
+- 사용자 Mac 일반 터미널 재검증 BUILD SUCCESSFUL (21초). JUnit XML 직접 확인: 전체 64개, 실패/오류/건너뜀 0, SignupIntegrationTest 15개 포함. A03/A06 및 비용 강화 PASS(자동 검증 범위). 실제 브라우저/통합 키 설정 및 A04/A05는 후속.
