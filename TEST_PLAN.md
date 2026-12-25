@@ -206,7 +206,7 @@ fixture의 승인 완료는 SIMULATED이며 실제 TEST 승인 성공으로 간�
 | 검증 ID | 대상 | 정상 요청 및 기대 | 실패/권한 및 확인 |
 |---|---|---|---|
 | TP-API-A01 | GET /auth/csrf | G 필요 시 200 CsrfToken | 세션과 CSRF 결합, 민감 토큰 미반환 |
-| TP-API-A02 | POST /auth/signup | G 유효 값 201 CUSTOMER | 중복 409, 누락/역할 주입 400 |
+| TP-API-A02 | POST /auth/signup | G 유효 값+CSRF/Origin 201 CUSTOMER | 중복/동시 가입 409, 누락/형식/역할 주입/잘못된 JSON 400, 누락/위조/타 세션 CSRF·Origin 불일치 403, Argon2id 해시 및 Unicode 경계 |
 | TP-API-A03 | POST /auth/login | C/O/A 적절한 입력 200 AuthResult | 잘못된 401, 비활성/CSRF 차단 |
 | TP-API-A04 | POST /auth/refresh | 유효 쿠키+CSRF 200 갱신 | 만료/폐기/위조/재사용 거절, 401/403 |
 | TP-API-A05 | POST /auth/logout | 해당 세션 204 및 쿠키 정리 | 타 세션/위조 차단, 재갱신 실패 |

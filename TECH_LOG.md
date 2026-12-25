@@ -101,3 +101,16 @@ Mac mini ARM64에서 초기 FE/BE 및 격리된 Docker DB/통합 웹 실행의 �
 - 일반 Mac 터미널 재시도: BUILD FAILED (4초), 7개 통합 테스트 클래스 initializationError, BootstrapTest 단위 테스트 1개 통과. JUnit XML 원인: Testcontainers 2.0.5 valid Docker environment 없음, /var/run/docker.sock 대상 소켓 미존재; desktop-linux의 ~/.docker/run/docker.sock 연결도 no such file or directory. 실제 통합 테스트 본문 실행 전 BLOCKED. Docker Desktop 기동 및 엔진 정상 확인 후 재실행 필요. 앱 코드/기존 마이그레이션/DB 변경 없음.
 
 - Docker Desktop 복구 후 사용자 Mac 일반 터미널 재실행 BUILD SUCCESSFUL (26초). JUnit XML 직접 확인: 총 49개(신규 AuthPersistenceIntegrationTest 6개 포함), 실패/오류/건너뜀 0. 통합 테스트 BLOCKED 해소. V1~V5 SHA-256 그대로 유지. 인증 영속 계층 검증 PASS; 실제 인증 API와 경합/권한 테스트는 후속 단계.
+
+## 2026-12-25 — A01·A02 회원가입 및 CSRF 보호 (검증 대기)
+
+- 범위: AUTH-01, A01/A02, T-AUTH-01-01~04, TP-API-A01/A02, ADR-08/11. 사용자 승인: Argon2id, 회원가입 포함 모든 인증 POST의 CSRF 및 Origin 검증. 이전 영속 계층 backend eba74fe/docs a6f4bf0 로컬 커밋.
+- 구현: SignupInput/SignupService/PasswordConfig/AuthController, 공통 API 성공·오류 envelope, AuthOriginFilter 및 Spring Security 사전 세션 CSRF(XOR 마스킹), 로컬 HTTP 전용 쿠키 설정. CUSTOMER 강제, 정규화된 이메일의 DB UQ 경합 대응, 비밀번호 원문 미저장/미반환, 기존 미구현 API 차단.
+- Argon2id: OWASP 최소 권고 m=19456 KiB, t=2, p=1, salt 16B/hash 32B, BouncyCastle bcprov-jdk18on 1.85.2(Maven Central 확인; 실제 Gradle 해석/다운로드 및 성능 검증 대기). 근거: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html 및 https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html, https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html.
+- 테스트: SignupIntegrationTest 10개 작성(실제 CSRF 토큰/세션, 정상 가입/정규화/Argon2id, 중복·동시 가입, 필드 주입 및 입력 제한, Unicode 64자/고유 salt, CSRF 누락/위조/타 세션, Origin 거절/허용 포트, 잘못된 JSON 및 미구현 인증 차단). Java 21 캐시 라이브러리 직접 컴파일 PASS; 실제 Gradle 및 Testcontainers 회귀 대기(49+10=59 예상). 실제 새 의존성, 서버 cookie 헤더·프록시 및 비용 측정은 검증 필요.
+- 미구현: A03~A07 JWT 로그인/갱신/로그아웃/인가/프로필, Refresh 쿠키 및 다중 탭 회전 정책, 인증 rate limit 및 사용자 브라우저/Postman 테스트. 배포 전 HTTPS Secure 쿠키와 정확한 환경별 Origin 설정 필요. V1~V5 변경 없음.
+
+- 추가 검증: pgJDBC logServerErrorDetail=false 적용(공식 https://jdbc.postgresql.org/documentation/use/), DB 예외 응답은 비민감 공통 오류로 매핑. fixture Argon2id encode/verify 시간 측정 출력 추가(값 미노출). 최종 Java 21 직접 컴파일 PASS, Gradle Wrapper --offline test는 기존 캐시 잠금 파일 접근 제한으로 BLOCKED. 일반 터미널에서 네트워크 접근 가능한 전체 test 실행 필요.
+
+- 사용자 Mac 일반 터미널 재검증 BUILD SUCCESSFUL (30초), 실제 JUnit XML 59/59(신규 회원가입/CSRF 10/10), 실패/오류/건너뜀 0. BouncyCastle 1.85.2 실제 캐시 확인; fixture Argon2id encode 19ms/verify 18ms. V1~V5 해시 변경 없음. A01/A02 MockMvc+Testcontainers 검증 PASS, 실제 브라우저/프록시/Cookie 헤더 및 Postman은 NOT_RUN.
+- 추가 로컬 Java 21 비용 비교(동일 Spring Security crypto 7.2.0/BouncyCastle 1.85.2, fixture 비밀번호, 각 워밍업 후 3회의 중앙값, -Xmx512m): m=19456KiB/t=2/p=1 encode 16ms/verify 16ms, m=65536KiB/t=3/p=1 98/100ms, m=131072KiB/t=3/p=1 211/214ms. 단일 실행 성능이며 운영 동시 부하 검증 아님. 현재 테스트된 최소 비용 유지; 강화 선택은 다음 인증 작업에서 사용자 결정 후 재검증.

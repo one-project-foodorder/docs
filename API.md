@@ -49,7 +49,7 @@
 
 - 계정 발급/배정은 통제된 개발 시드 절차 유지. 미배정 OWNER는 관리 요청 차단. 미배정/비활성 OWNER의 음식점 신규 주문 차단 확정(ADR-10).
 - ADR-11 확정: 카트 서로 다른 메뉴 최대 30종, 메뉴별 수량 1~30개, 메뉴 단가 1~200,000원, 배달비 0~20,000원, 최소 주문금액 0~100,000원, 주문 총액 1~1,000,000원. 서버·ERD·DTO·CHECK/트랜잭션·테스트 동일 적용. PG 업체 상한이 더 낮으면 연동 전 승인받아 조정한다.
-- 이메일 최대 254자 및 서비스 내 이메일 소문자 정규화 제안, 비밀번호 8~64자(선택한 해시의 내부 바이트 제한 검증, 잘라내지 않음), 닉네임 2~30자, 메뉴명 1~100자, 설명 1000자 이하, 이미지 URL 2048자 이하 허용 출처의 HTTPS 참조.
+- 이메일 최대 254자 및 앞뒤 공백 제거·소문자 정규화 확정, 비밀번호 8~64 Unicode 코드 포인트(유효 UTF-8, 잘라내지 않음; Argon2id 적용, 최장 256 UTF-8 바이트), 닉네임 2~30자, 메뉴명 1~100자, 설명 1000자 이하, 이미지 URL 2048자 이하 허용 출처의 HTTPS 참조.
 - 주소 기본 255자, 상세 255자, 우편번호 20자. 주소 검색 제공자 계약에 맞춰 조정. 상세주소는 기본주소만으로 사용 가능한 주소일 때 생략/빈 값 허용(사용자 확정 2026-12-24). 저장 시 NULL로 정리하며 주소/주문 검증에서 필요 여부를 확인한다.
 - 회원·음식점 비활성화는 진행 중 주문/확인 필요 결제와 충돌 시 거절(ADR-10). 로그아웃/비활성·배정 변경의 동시 요청은 서비스에서 검증.
 - OWNER는 배달비·최소금액 설정만 P0 추가. 전체 음식점 정보 수정, 이미지 업로드, 고급 통계, 소셜 로그인은 P1.
@@ -129,7 +129,7 @@ PG 명시 승인 거절은 FAILED를 기록했을 때 422와 명시 실패 사�
 |---|---|---|
 | Authorization: Bearer (Access Token) | 보호 API | 사용자·세션·역할·소유권·활성 검사. 공개 GET은 생략 가능(보낸 잘못된 토큰을 무시하지 않음) |
 | Cookie | refresh/logout 등 | Refresh Token HttpOnly 쿠키 확정, 원문 응답 JSON 없음 |
-| X-CSRF-Token | 쿠키로 사용자 상태를 변경하는 인증 API | same-origin Origin 검증과 CSRF token 검증; 구체 bootstrap 아래 |
+| X-CSRF-Token | 모든 인증 POST (가입·로그인·갱신·로그아웃) | 정확한 same-origin Origin 및 CSRF token 헤더 검증; bootstrap 아래 |
 | Idempotency-Key: UUID | 주문 생성, 결제 시작/승인/보정, 고객 취소, OWNER 거절 등 외부 효과 작업 | 논리 요청별 키. 동일 키·동일 입력은 기존 결과/진행 상태, 같은 키 다른 입력은 409; 승인 타임아웃은 조회 우선 |
 | expectedVersion | 장바구니/주문/OWNER 설정 및 메뉴 변경·관리 변경(지원 시) | JSON 본문 문자열 또는 명시 query, 현재 버전 검사 및 충돌 시 409. 별도 버전이 없는 리소스는 §4~11 정책 적용 |
 
@@ -141,11 +141,11 @@ PG 명시 승인 거절은 FAILED를 기록했을 때 422와 명시 실패 사�
 
 | ID | 메서드 / 경로 | 권한 | 요청 | 성공 | 검사 및 실패 |
 |---|---|---|---|---|---|
-| A01 | GET /auth/csrf | G/U | 없음 | 200 CsrfToken | 로그인·cookie 갱신/로그아웃 보호용 bootstrap 권고. 토큰 인증의 대체 아님 |
-| A02 | POST /auth/signup | G | email,password,nickname; CSRF 적용 정책 검토 | 201 UserSelf | 형식·길이·정규화 이메일(앞뒤 공백 제거·소문자) 중복, CUSTOMER 고정, 비허용 role 입력 400, 중복 409 |
-| A03 | POST /auth/login | G | email,password + CSRF | 200 AuthResult + Refresh 쿠키 | 해시 일치, 활성, 잘못된 자격증명 401(존재 노출 금지), 제한 적용 시 429 |
-| A04 | POST /auth/refresh | 갱신 세션 | Cookie + CSRF, body 없음 | 200 AuthResult + 회전 쿠키 | 세션/해시/만료/활성/소비 확인, 401 또는 403 |
-| A05 | POST /auth/logout | 해당 세션 | Cookie/Access + CSRF, body 없음 | 204, 쿠키 제거 | 본인 세션만 폐기; 이미 폐기된 세션의 정상 종료 정책, 타 세션/위조 차단 |
+| A01 | GET /auth/csrf | G/U | 없음 | 200 CsrfToken | 가입·로그인·cookie 갱신/로그아웃 보호용 사전 인증 CSRF bootstrap. 토큰 인증의 대체 아님 |
+| A02 | POST /auth/signup | G | email,password,nickname + CSRF 및 Origin | 201 UserSelf | 형식·길이·정규화 이메일(앞뒤 공백 제거·소문자) 중복, CUSTOMER 고정, 비허용 role 입력 400, 중복 409 |
+| A03 | POST /auth/login | G | email,password + CSRF 및 Origin | 200 AuthResult + Refresh 쿠키 | 해시 일치, 활성, 잘못된 자격증명 401(존재 노출 금지), 제한 적용 시 429 |
+| A04 | POST /auth/refresh | 갱신 세션 | Cookie + CSRF 및 Origin, body 없음 | 200 AuthResult + 회전 쿠키 | 세션/해시/만료/활성/소비 확인, 401 또는 403 |
+| A05 | POST /auth/logout | 해당 세션 | Cookie/Access + CSRF 및 Origin, body 없음 | 204, 쿠키 제거 | 본인 세션만 폐기; 이미 폐기된 세션의 정상 종료 정책, 타 세션/위조 차단 |
 | A06 | GET /users/me | U | 없음 | 200 UserSelf | 활성 본인, 비밀/해시 미반환 |
 | A07 | PATCH /users/me | C(기본) | nickname | 200 UserSelf | 허용 필드만, role/email/password/status 수정 400. O/A 프로필 수정 여부 추후 확정 |
 
@@ -157,7 +157,9 @@ PG 명시 승인 거절은 FAILED를 기록했을 때 422와 명시 실패 사�
 
 - AuthResult는 accessToken 및 accessTokenExpiresInSeconds와 현재 사용자 공개 필드만 반환하고 Cache-Control: no-store를 적용하는 안.
 - Refresh Token은 HttpOnly 쿠키에만 저장하고 서버는 갱신 세션/회전 토큰 해시를 보관한다(ADR-08). Access는 메모리에만 보관한다. 운영 HTTPS Secure 등 쿠키 속성 및 로컬 TLS/HTTP 개발 예외를 확정. Path·SameSite·CSRF·CORS/Origin 허용 목록을 함께 검토한다.
-- GET /auth/csrf의 토큰은 세션 또는 보호된 사전 인증 상태와 묶고 POST login/refresh/logout에서 헤더·세션/쿠키와 대조한다. 구체 token 전달 및 초기화/갱신은 보안 테스트에서 확인한다.
+- 2026-12-25 사용자 승인: GET /auth/csrf(A01)의 응답 토큰을 모든 인증 POST(A02~A05)의 X-CSRF-Token 헤더로 전달하고 정확한 same-origin Origin 검증을 함께 통과해야 한다. 누락/위조/타 세션 토큰·미허용/불일치 Origin은 403 FORBIDDEN/CSRF_INVALID. 응답 Cache-Control: no-store.
+- A01/A02 초기 로컬 구현: Spring Security HttpSessionCsrfTokenRepository와 기본 XOR 마스킹을 사용한다. FOODORDER_CSRF_SESSION은 인증 정보가 아닌 CSRF 사전 상태만 저장하는 세션 쿠키(HttpOnly, SameSite=Strict, Path=/api/auth, Domain 미설정, 30분 유휴 만료). HTTP 로컬에서만 Secure=false; 배포 전 HTTPS 및 Secure=true 필수. 127.0.0.1의 5173/8080/8081을 허용하고 요청 대상과 Origin 전체가 일치해야 한다. 임의 Forwarded 헤더를 신뢰하지 않는다. Postman은 A01에서 받은 동일 쿠키·토큰과 직접 실행 주소 Origin을 사용한다. 로그인/갱신/로그아웃에서 CSRF 세션 초기화/회전 및 Refresh 쿠키의 세부 속성은 해당 단계에서 검증한다.
+- 회원가입은 입력 JSON의 email/password/nickname 문자열만 허용하며 다른 필드·중복 JSON 키·숫자 등의 자동 문자열 변환은 400으로 차단한다. 비밀번호는 잘라내거나 정규화하지 않고 Argon2id 해시만 저장한다. 가입 성공 시 세션/JWT를 자동 생성하지 않는다.
 - 새로고침에서 갱신 시도 1회로 보호 화면 진입을 판단. 다수 401로 인한 refresh 호출은 클라이언트에서 합치고 서버 회전 경합을 제어한다. 갱신 실패 시 재로그인. 주문/결제 변경 요청은 자동 반복하지 않고 동일 키/기존 상태를 확인한다.
 - 보호 요청마다 JWT 세션 식별자 및 세션 활성·만료·폐기 상태를 검사하여 기존 Access도 즉시 차단한다(ADR-08). 계정 비활성 시 유효한 토큰도 차단. 세션 폐기 및 회전 재사용 탐지 정책은 테스트와 함께 확정한다.
 
