@@ -145,3 +145,13 @@ Mac mini ARM64에서 초기 FE/BE 및 격리된 Docker DB/통합 웹 실행의 �
 - 기존 Flyway V1~V5, 개발/통합 DB/키/다른 프로젝트 변경 없음. A07 및 실제 브라우저·Postman·통합 키/쿠키 설정, 프론트 메모리·탭 동기화 및 운영 요청 제한은 후속.
 - 검증: git diff --check PASS, Gradle --offline test 실행 전 ~/.gradle/wrapper 잠금 파일 접근 제한으로 BLOCKED. Mac 일반 터미널 전체 test 필요(77개 예상). A05 변경 미커밋.
 - 사용자 Mac 일반 터미널 BUILD SUCCESSFUL (301ms, 4 tasks up-to-date). 기존 JUnit XML 직접 확인(01:15:43, 신규 소스보다 최신): 총 77개, SignupIntegrationTest 28개(신규 로그아웃 6개 포함), 실패/오류/건너뜀 0. 이 호출은 재실행하지 않고 현재 입력과 일치하는 Gradle 결과를 재사용했다. A05 자동 테스트 PASS. 실제 브라우저/Postman은 후속.
+
+
+## 2026-12-26 — A07 CUSTOMER 프로필 수정 (검증 대기)
+
+- 범위: USER-01, AUTH-03의 프로필 권한, A07, T-USER-01-01~03, TP-API-A07. A05 검증 후 backend 7e040a2, docs 61b7b42 한국어 로컬 커밋. 사용자 승인: CUSTOMER만 닉네임 수정, OWNER/ADMIN 본인 조회만 허용.
+- 구현: UserProfileService, UserController, NicknameInput, JsonInput, 가입/로그인 공통 JSON 검증 사용. 서버 JWT sub 기반 본인 및 DB 최신 활성/역할 검사, 단일 nickname 2~30 Unicode 코드 포인트, 동일 입력 무변경, 기존 @Version 충돌 처리 409 VERSION_CONFLICT. A07 Bearer 전용 정확한 PATCH 경로만 CSRF 예외; 쿠키 기반 인증 POST CSRF/Origin 검증 유지, CORS 추가 허용 없음. 근거: API §3.3 및 Spring Security CSRF RequestMatcher 공식 문서.
+- 신규 테스트 6개: 본인 수정/타인 보존/버전·해시/동일 입력, Unicode 및 잘못된 JSON 경계, 비허용 필드, O/A 및 현재 DB 역할 검사, 미인증·쿠키 단독·만료·폐기 Bearer 거절, 비활성 및 외부 Origin preflight 승인 없음. 전체 예상 83개. JPA 버전 충돌 기반은 이전 AuthPersistenceIntegrationTest 검증, A07 API의 실제 동시 충돌 409 별도 테스트는 아직 없음.
+- Java 21 직접 컴파일 PASS. 기존 마이그레이션 V1~V5, DB 및 로컬 키 변경 없음. A07 실제 Gradle/Testcontainers 검증 대기. 큰 회원·인증 작업 최종 회귀, Postman/동일 오리진 환경 검증 및 프론트 구현 구분은 후속.
+- 추가: 낙관적 잠금 충돌 409 오류 응답 단위 테스트 1개(ApiExceptionHandlerTest) 추가, 직접 컴파일 PASS. 최종 예상 84개(77+6 통합+1 단위). diff --check PASS, Gradle Wrapper --offline test 실행 전 ~/.gradle/wrapper 접근 제한으로 BLOCKED. 일반 터미널에서 전체 강제 재실행 필요. A07 미커밋.
+- 사용자 Mac 일반 터미널 강제 재실행 BUILD SUCCESSFUL (30초, 4 tasks executed). JUnit XML 전체 84개, SignupIntegrationTest 34개(6개 신규), ApiExceptionHandlerTest 1개, 실패/오류/건너뜀 0. A07 자동 검증 PASS. 실제 HTTP/통합 Compose 검증은 별도 수행.

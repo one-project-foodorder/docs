@@ -211,7 +211,7 @@ fixture의 승인 완료는 SIMULATED이며 실제 TEST 승인 성공으로 간�
 | TP-API-A04 | POST /auth/refresh | 유효 쿠키+CSRF 200 갱신 | 만료/폐기/위조/재사용 거절, 401/403, 절대 만료/회전 링크 유지, 동시 중복 요청(200+401 및 전체 세션 폐기), 타 세션 유지, 서명 실패 전체 롤백, 비활성/CSRF/Origin 및 본문/중복 쿠키 차단 |
 | TP-API-A05 | POST /auth/logout | 해당 세션 204 및 쿠키 정리 | 타 세션/위조 차단, 재갱신 및 기존 Access 실패, 쿠키/Access 단독 또는 동일 sid, 다른 로그인 유지, CSRF/Origin/본문/만료 Bearer 차단, 종료 재요청 204, 갱신 경합 후 현재 토큰 없음 |
 | TP-API-A06 | GET /users/me | U 200 본인 | 401/403, hash/token 없음 |
-| TP-API-A07 | PATCH /users/me | C 닉네임 200 | role/status/비밀번호 변경 400, 본인만 |
+| TP-API-A07 | PATCH /users/me | C 닉네임 200 | role/status/비밀번호/타인 ID/중복 JSON 변경 400, 본인만, Unicode 2~30 경계, O/A 403, 무효 Bearer/쿠키만 401, 비활성 403, 동일 닉네임 무변경 |
 | TP-API-A08 | GET /addresses/search | C 200 후보/빈 목록 | 길이 오류, 외부 장애 502/503, G 차단 |
 | TP-API-A09 | GET /addresses | C 200 본인 미삭제 주소 | G/O/A 차단, 타 고객 내용 없음 |
 | TP-API-A10 | POST /addresses | C 후보/상세 201 | 잘못된 후보·형식 차단, 타인 참조 거절 |

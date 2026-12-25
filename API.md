@@ -147,7 +147,7 @@ PG 명시 승인 거절은 FAILED를 기록했을 때 422와 명시 실패 사�
 | A04 | POST /auth/refresh | 갱신 세션 | Cookie + CSRF 및 Origin, body 없음 | 200 AuthResult + 회전 쿠키 | 세션/해시/만료/활성/소비 확인, 401 또는 403 |
 | A05 | POST /auth/logout | 해당 세션 | Cookie/Access + CSRF 및 Origin, body 없음 | 204, 쿠키 제거 | 본인 세션만 폐기; 폐기/만료된 확인 가능 쿠키 또는 인증 정보 없음 204, 위조/불일치 401 |
 | A06 | GET /users/me | U | 없음 | 200 UserSelf | 활성 본인, 비밀/해시 미반환 |
-| A07 | PATCH /users/me | C(기본) | nickname | 200 UserSelf | 허용 필드만, role/email/password/status 수정 400. O/A 프로필 수정 여부 추후 확정 |
+| A07 | PATCH /users/me | C | nickname | 200 UserSelf | CUSTOMER 본인만, 허용 필드만, role/email/password/status/id 등 400. OWNER/ADMIN 403 |
 
 연결: AUTH-01~03, USER-01; UF-02~03, UF-15. 가입 이후 로그인으로 이동; 비밀번호 변경/재설정 및 소셜 로그인은 별도 승인 없이 추가하지 않는다.
 
@@ -165,6 +165,8 @@ PG 명시 승인 거절은 FAILED를 기록했을 때 422와 명시 실패 사�
 - 2026-12-26 확정: HS256(환경별 최소 32B 랜덤 키), Access 15분, issuer/audience/sub/sid/iat/exp/jti 검증. Refresh 32B 랜덤 Base64url, DB SHA-256 digest, 로컬 쿠키 FOODORDER_REFRESH_LOCAL(HttpOnly, Strict, Path=/api/auth, Domain 없음), HTTPS Secure 필수, 로컬 HTTP 예외. 잔여 절대 7일 이내 Max-Age. 갱신 시 사용 토큰 재사용은 세션 전체 폐기, 다중 탭 single-flight 조정 및 재로그인 복구. A04 갱신 자동 테스트 PASS(2026-12-26); A05 자동 검증 PASS(2026-12-26), 브라우저 조정은 후속.
 - A04는 Authorization 없이 Refresh 쿠키 하나와 CSRF/Origin 헤더만 보내며 본문은 금지(400). 보호 API에 사용하던 만료 Bearer를 갱신 요청에 추가하지 않는다. 성공 시 동일 sid, 새 JWT/Refresh, 절대 만료 유지. 미등록/형식 오류/중복/누락 쿠키 401 TOKEN_INVALID, 만료 401 REFRESH_EXPIRED, 폐기/재사용 401 SESSION_REVOKED, 비활성 403 ACCOUNT_INACTIVE. 재사용 또는 비활성 확인 시 해당 세션과 현재 토큰 폐기를 커밋하고 실패 응답한다. 인증 갱신 실패 시 만료 쿠키를 반환하되 CSRF/Origin 실패 및 본문 오류는 세션/쿠키를 변경하지 않는다. 네트워크/DB 장애에 대해 갱신 자동 재전송하지 않는다.
 - A05 상세(2026-12-26 사용자 승인): Refresh 쿠키 또는 유효한 Access JWT(이미 서명·만료·DB 활성 검증)를 사용한다. 둘 다 제공되면 동일 sid인지 검증. CSRF/Origin은 모두 필수이며 본문 금지(400). 쿠키가 만료/폐기된 세션을 식별하거나 인증 정보가 없으면 성공 204(서버 데이터 변경 없음), 위조/누락이 아닌 잘못된 쿠키/중복 쿠키/세션 불일치는 401 TOKEN_INVALID. 이미 소비된 알려진 쿠키도 해당 세션 종료에만 사용 가능(갱신 불가). 만료/폐기된 Bearer를 보내면 일반 인증 오류, 쿠키로 종료할 때는 Bearer 생략. 성공 시 해당 활성 세션 및 현재 Refresh를 LOGOUT으로 폐기하고 쿠키 Max-Age=0, CSRF 세션 무효화, 클라이언트 Access 메모리 제거. 실패 시 다른 세션·쿠키·CSRF 상태 변경 없음. 다른 로그인 세션은 유지. 갱신과 동일한 세션 행 잠금을 사용한다.
+
+- A07 상세(2026-12-26 사용자 승인): CUSTOMER만 nickname 문자열을 수정한다(2~30 Unicode 코드 포인트, 공백만 불가, 잘못된 Unicode/NUL 금지, 가입과 동일 규칙, 기존 문자열을 임의 정규화하지 않음). JSON 단일 필드만 허용하며 ID는 검증한 JWT sub에서 결정한다. OWNER/ADMIN은 A06 조회만 허용. 현재 사용자/역할/활성 상태 재검사, 동일 닉네임 재요청은 변경 없는 정상 200, JPA 낙관적 버전 충돌 409 VERSION_CONFLICT. A07은 Authorization Bearer 전용으로 쿠키/CSRF 세션을 인증으로 인정하지 않으므로 정확한 PATCH 경로에 한해 CSRF 검사 예외를 두며 쿠키 인증 POST(A02~A05)의 CSRF/Origin 보호는 유지한다.
 
 
 ## 5. API 상세 — 고객 주소 / 음식점 공개 탐색
