@@ -134,3 +134,14 @@ Mac mini ARM64에서 초기 FE/BE 및 격리된 Docker DB/통합 웹 실행의 �
 - 기존 V1~V5 SQL, Local/통합 DB 및 키 파일 변경 없음. 프론트 탭 단일 갱신, 로그아웃 A05, 프로필 A07, 브라우저/Postman/통합 설정 및 운영 요청 제한 후속.
 - 검증: Mac Darwin arm64 Java 21 캐시 라이브러리 직접 컴파일 PASS(신규 테스트 포함), git diff --check PASS. Gradle --offline test는 ~/.gradle/wrapper 잠금 파일 접근 제한(Operation not permitted)으로 실행 전 BLOCKED. 사용자 일반 터미널에서 전체 ./gradlew test(예상 71개) 필요. 이번 A04는 미커밋.
 - 사용자 Mac 일반 터미널 재검증 BUILD SUCCESSFUL (24초). JUnit XML 전체 71개, SignupIntegrationTest 22개(신규 갱신 7개 포함), 실패/오류/건너뜀 모두 0. 동시 회전/재사용 폐기/서명 실패 롤백 PASS. A04 자동 검증 완료, 실제 브라우저/프론트 탭 조정은 미검증.
+
+
+## 2026-12-26 — A05 로그아웃 및 세션 폐기 (검증 대기)
+
+- 범위: AUTH-02, A05, T-AUTH-02-04, TP-API-A05, SEC-ADR08. A04 검증 후 backend 9ce6db7, docs 070d72a 한국어 로컬 커밋. 큰 회원·인증 작업 종료 전 Push/PR/merge 없음.
+- 사용자 승인: Refresh 쿠키 또는 유효 Access, 둘 다 동일 sid, 확인된 폐기/만료 쿠키 및 인증 정보 없는 재요청 204, 위조/불일치 401. CSRF/Origin 및 본문 없음, 성공 시 쿠키 제거 및 CSRF 세션 무효화. 만료 JWT를 보내지 않고 쿠키로 종료한다.
+- 구현: LogoutService, 공통 SessionRevocation, RefreshService/RefreshCookie/AuthController/BootstrapSecurityConfig. 같은 세션 행 잠금으로 회전·종료 직렬화, 현재 토큰과 세션을 LOGOUT으로 폐기, 기존 Access 차단, DB 커밋 성공 후 브라우저 Refresh 만료 쿠키/CSRF 상태 제거. 이미 소비된 쿠키도 본인 세션 종료에만 허용; 잘못된 인증/CSRF·본문 오류 시 변경 없음. 근거: Spring Security Handling Logouts 공식 문서 및 ADR-08.
+- 신규 테스트 6개: 쿠키 종료/세션 격리/기존 Access·Refresh 거절, Access 단독/둘 일치, 세션 불일치/위조/중복, 무자격 재요청 및 알려진 만료, CSRF·Origin·본문·만료 Bearer, 동시 갱신·종료 후 생존 토큰 없음. 전체 예상 77개. Java 21 캐시 라이브러리 직접 컴파일 PASS. 실제 Gradle/Testcontainers 검증 대기.
+- 기존 Flyway V1~V5, 개발/통합 DB/키/다른 프로젝트 변경 없음. A07 및 실제 브라우저·Postman·통합 키/쿠키 설정, 프론트 메모리·탭 동기화 및 운영 요청 제한은 후속.
+- 검증: git diff --check PASS, Gradle --offline test 실행 전 ~/.gradle/wrapper 잠금 파일 접근 제한으로 BLOCKED. Mac 일반 터미널 전체 test 필요(77개 예상). A05 변경 미커밋.
+- 사용자 Mac 일반 터미널 BUILD SUCCESSFUL (301ms, 4 tasks up-to-date). 기존 JUnit XML 직접 확인(01:15:43, 신규 소스보다 최신): 총 77개, SignupIntegrationTest 28개(신규 로그아웃 6개 포함), 실패/오류/건너뜀 0. 이 호출은 재실행하지 않고 현재 입력과 일치하는 Gradle 결과를 재사용했다. A05 자동 테스트 PASS. 실제 브라우저/Postman은 후속.

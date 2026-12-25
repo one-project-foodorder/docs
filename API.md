@@ -145,7 +145,7 @@ PG 명시 승인 거절은 FAILED를 기록했을 때 422와 명시 실패 사�
 | A02 | POST /auth/signup | G | email,password,nickname + CSRF 및 Origin | 201 UserSelf | 형식·길이·정규화 이메일(앞뒤 공백 제거·소문자) 중복, CUSTOMER 고정, 비허용 role 입력 400, 중복 409 |
 | A03 | POST /auth/login | G | email,password + CSRF 및 Origin | 200 AuthResult + Refresh 쿠키 | 해시 일치, 활성, 잘못된 자격증명 401(존재 노출 금지), 제한 적용 시 429 |
 | A04 | POST /auth/refresh | 갱신 세션 | Cookie + CSRF 및 Origin, body 없음 | 200 AuthResult + 회전 쿠키 | 세션/해시/만료/활성/소비 확인, 401 또는 403 |
-| A05 | POST /auth/logout | 해당 세션 | Cookie/Access + CSRF 및 Origin, body 없음 | 204, 쿠키 제거 | 본인 세션만 폐기; 이미 폐기된 세션의 정상 종료 정책, 타 세션/위조 차단 |
+| A05 | POST /auth/logout | 해당 세션 | Cookie/Access + CSRF 및 Origin, body 없음 | 204, 쿠키 제거 | 본인 세션만 폐기; 폐기/만료된 확인 가능 쿠키 또는 인증 정보 없음 204, 위조/불일치 401 |
 | A06 | GET /users/me | U | 없음 | 200 UserSelf | 활성 본인, 비밀/해시 미반환 |
 | A07 | PATCH /users/me | C(기본) | nickname | 200 UserSelf | 허용 필드만, role/email/password/status 수정 400. O/A 프로필 수정 여부 추후 확정 |
 
@@ -158,12 +158,14 @@ PG 명시 승인 거절은 FAILED를 기록했을 때 422와 명시 실패 사�
 - AuthResult는 accessToken 및 accessTokenExpiresInSeconds와 현재 사용자 공개 필드만 반환하고 Cache-Control: no-store를 적용한다.
 - Refresh Token은 HttpOnly 쿠키에만 저장하고 서버는 갱신 세션/회전 토큰 해시를 보관한다(ADR-08). Access는 메모리에만 보관한다. 운영 HTTPS Secure 등 쿠키 속성 및 로컬 TLS/HTTP 개발 예외를 확정. Path·SameSite·CSRF·CORS/Origin 허용 목록을 함께 검토한다.
 - 2026-12-25 사용자 승인: GET /auth/csrf(A01)의 응답 토큰을 모든 인증 POST(A02~A05)의 X-CSRF-Token 헤더로 전달하고 정확한 same-origin Origin 검증을 함께 통과해야 한다. 누락/위조/타 세션 토큰·미허용/불일치 Origin은 403 FORBIDDEN/CSRF_INVALID. 응답 Cache-Control: no-store.
-- A01/A02 초기 로컬 구현: Spring Security HttpSessionCsrfTokenRepository와 기본 XOR 마스킹을 사용한다. FOODORDER_CSRF_LOCAL은 인증 정보가 아닌 CSRF 사전 상태만 저장하는 세션 쿠키(HttpOnly, SameSite=Strict, Path=/api/auth, Domain 미설정, 30분 유휴 만료). HTTP 로컬에서만 Secure=false; 배포 전 HTTPS 및 Secure=true 필수. 127.0.0.1의 5173/8080/8081을 허용하고 요청 대상과 Origin 전체가 일치해야 한다. 임의 Forwarded 헤더를 신뢰하지 않는다. Postman은 A01에서 받은 동일 쿠키·토큰과 직접 실행 주소 Origin을 사용한다. 로그인 성공 후 CSRF 세션을 무효화하므로 다음 인증 POST 전에 A01을 다시 호출한다. 갱신은 인증 정보와 분리된 CSRF 세션을 유지하여 중복 bootstrap/다중 탭 경합을 줄인다. CSRF 유휴 만료 시 A01을 다시 호출한다. 로그아웃 및 실제 브라우저 쿠키 검증은 후속 단계.
+- A01/A02 초기 로컬 구현: Spring Security HttpSessionCsrfTokenRepository와 기본 XOR 마스킹을 사용한다. FOODORDER_CSRF_LOCAL은 인증 정보가 아닌 CSRF 사전 상태만 저장하는 세션 쿠키(HttpOnly, SameSite=Strict, Path=/api/auth, Domain 미설정, 30분 유휴 만료). HTTP 로컬에서만 Secure=false; 배포 전 HTTPS 및 Secure=true 필수. 127.0.0.1의 5173/8080/8081을 허용하고 요청 대상과 Origin 전체가 일치해야 한다. 임의 Forwarded 헤더를 신뢰하지 않는다. Postman은 A01에서 받은 동일 쿠키·토큰과 직접 실행 주소 Origin을 사용한다. 로그인 성공 후 CSRF 세션을 무효화하므로 다음 인증 POST 전에 A01을 다시 호출한다. 갱신은 인증 정보와 분리된 CSRF 세션을 유지하여 중복 bootstrap/다중 탭 경합을 줄인다. CSRF 유휴 만료 시 A01을 다시 호출한다. 로그아웃 성공 시 CSRF 세션을 무효화한다. 실제 브라우저 쿠키 검증은 후속 단계.
 - 회원가입은 입력 JSON의 email/password/nickname 문자열만 허용하며 다른 필드·중복 JSON 키·숫자 등의 자동 문자열 변환은 400으로 차단한다. 비밀번호는 잘라내거나 정규화하지 않고 Argon2id 해시만 저장한다. 가입 성공 시 세션/JWT를 자동 생성하지 않는다.
 - 새로고침에서 갱신 시도 1회로 보호 화면 진입을 판단. 다수 401로 인한 refresh 호출은 클라이언트에서 합치고 서버 회전 경합을 제어한다. 갱신 실패 시 재로그인. 주문/결제 변경 요청은 자동 반복하지 않고 동일 키/기존 상태를 확인한다.
 - 보호 요청마다 JWT 세션 식별자 및 세션 활성·만료·폐기 상태를 검사하여 기존 Access도 즉시 차단한다(ADR-08). 계정 비활성 시 유효한 토큰도 차단. 폐기된 세션 Access는 401 SESSION_REVOKED, 비활성 계정은 403 ACCOUNT_INACTIVE. 서명·클레임 오류 401 TOKEN_INVALID, 만료 401 TOKEN_EXPIRED. 로그인 잘못된 자격증명 및 비활성 계정은 동일한 401 LOGIN_FAILED로 처리하여 계정 존재를 노출하지 않는다.
-- 2026-12-26 확정: HS256(환경별 최소 32B 랜덤 키), Access 15분, issuer/audience/sub/sid/iat/exp/jti 검증. Refresh 32B 랜덤 Base64url, DB SHA-256 digest, 로컬 쿠키 FOODORDER_REFRESH_LOCAL(HttpOnly, Strict, Path=/api/auth, Domain 없음), HTTPS Secure 필수, 로컬 HTTP 예외. 잔여 절대 7일 이내 Max-Age. 갱신 시 사용 토큰 재사용은 세션 전체 폐기, 다중 탭 single-flight 조정 및 재로그인 복구. A04 갱신 자동 테스트 PASS(2026-12-26); A05 및 브라우저 조정은 후속.
+- 2026-12-26 확정: HS256(환경별 최소 32B 랜덤 키), Access 15분, issuer/audience/sub/sid/iat/exp/jti 검증. Refresh 32B 랜덤 Base64url, DB SHA-256 digest, 로컬 쿠키 FOODORDER_REFRESH_LOCAL(HttpOnly, Strict, Path=/api/auth, Domain 없음), HTTPS Secure 필수, 로컬 HTTP 예외. 잔여 절대 7일 이내 Max-Age. 갱신 시 사용 토큰 재사용은 세션 전체 폐기, 다중 탭 single-flight 조정 및 재로그인 복구. A04 갱신 자동 테스트 PASS(2026-12-26); A05 자동 검증 PASS(2026-12-26), 브라우저 조정은 후속.
 - A04는 Authorization 없이 Refresh 쿠키 하나와 CSRF/Origin 헤더만 보내며 본문은 금지(400). 보호 API에 사용하던 만료 Bearer를 갱신 요청에 추가하지 않는다. 성공 시 동일 sid, 새 JWT/Refresh, 절대 만료 유지. 미등록/형식 오류/중복/누락 쿠키 401 TOKEN_INVALID, 만료 401 REFRESH_EXPIRED, 폐기/재사용 401 SESSION_REVOKED, 비활성 403 ACCOUNT_INACTIVE. 재사용 또는 비활성 확인 시 해당 세션과 현재 토큰 폐기를 커밋하고 실패 응답한다. 인증 갱신 실패 시 만료 쿠키를 반환하되 CSRF/Origin 실패 및 본문 오류는 세션/쿠키를 변경하지 않는다. 네트워크/DB 장애에 대해 갱신 자동 재전송하지 않는다.
+- A05 상세(2026-12-26 사용자 승인): Refresh 쿠키 또는 유효한 Access JWT(이미 서명·만료·DB 활성 검증)를 사용한다. 둘 다 제공되면 동일 sid인지 검증. CSRF/Origin은 모두 필수이며 본문 금지(400). 쿠키가 만료/폐기된 세션을 식별하거나 인증 정보가 없으면 성공 204(서버 데이터 변경 없음), 위조/누락이 아닌 잘못된 쿠키/중복 쿠키/세션 불일치는 401 TOKEN_INVALID. 이미 소비된 알려진 쿠키도 해당 세션 종료에만 사용 가능(갱신 불가). 만료/폐기된 Bearer를 보내면 일반 인증 오류, 쿠키로 종료할 때는 Bearer 생략. 성공 시 해당 활성 세션 및 현재 Refresh를 LOGOUT으로 폐기하고 쿠키 Max-Age=0, CSRF 세션 무효화, 클라이언트 Access 메모리 제거. 실패 시 다른 세션·쿠키·CSRF 상태 변경 없음. 다른 로그인 세션은 유지. 갱신과 동일한 세션 행 잠금을 사용한다.
+
 
 ## 5. API 상세 — 고객 주소 / 음식점 공개 탐색
 
