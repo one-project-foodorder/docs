@@ -124,3 +124,13 @@ Mac mini ARM64에서 초기 FE/BE 및 격리된 Docker DB/통합 웹 실행의 �
 - 테스트: 기존 59개에 5개 추가(정상 로그인/쿠키/digest/절대 만료/본인 조회, 잘못된 자격증명/비활성/필드 주입, CSRF/Origin, 변조·만료·aud/iss·폐기, 세 역할 및 비활성 Access 차단). 테스트 전용 별도 키. 전체 Gradle/Testcontainers 검증 전 완료/커밋/Push 금지. A04/A05, 실제 쿠키 전달 및 프론트 탭 조정, 운영 로그인 제한, 통합 환경 키/쿠키 분리는 후속 단계.
 - 검증: Mac Darwin arm64, Java 21 캐시 라이브러리 직접 컴파일 PASS(테스트 포함), 두 저장소 diff --check PASS. Gradle Wrapper --offline test는 ~/.gradle/wrapper 잠금 파일 접근 제한(Operation not permitted)으로 테스트 시작 전 BLOCKED. 일반 Mac 터미널에서 전체 테스트(예상 64개) 재실행 필요. 기존 DB/통합 컨테이너/원격 작업 없음.
 - 사용자 Mac 일반 터미널 재검증 BUILD SUCCESSFUL (21초). JUnit XML 직접 확인: 전체 64개, 실패/오류/건너뜀 0, SignupIntegrationTest 15개 포함. A03/A06 및 비용 강화 PASS(자동 검증 범위). 실제 브라우저/통합 키 설정 및 A04/A05는 후속.
+
+
+## 2026-12-26 — A04 Refresh 회전 및 재사용 차단 (검증 대기)
+
+- 범위: AUTH-02, A04, TP-API-A04, ADR-08 / DB-03. 로그인/본인 조회 검증 후 backend ca8c007, docs 70ca646 로컬 커밋. 큰 인증 작업 종료 전 Push/PR/merge 없음.
+- 구현: RefreshService, AuthGrant, RefreshCookie, AuthController, RefreshTokenRepository, BootstrapSecurityConfig. 해시 scalar 세션 ID 조회→세션 비관적 행 잠금→토큰 재조회(READ COMMITTED)→소비/flush→새 digest와 이전 ID 삽입, 동일 절대 만료. 재사용/비활성은 현재 토큰 및 해당 세션 폐기, 의도적 거절에도 커밋(NoRollbackFor=Rejected); 예기치 않은 오류는 전체 롤백. 다른 세션은 보존. A04의 CSRF 세션 유지, 본문 없음, Refresh 쿠키 단일 검사, 실패 쿠키 제거. 근거: RFC 9700 §4.14 및 PostgreSQL transaction isolation 문서.
+- 신규 테스트 7개: 동일 세션/절대 만료/해시·이전 참조, 재사용 및 타 세션 격리/Access 차단, 동시 요청의 200+401 및 폐기, 누락/위조/중복 쿠키와 본문 거절, 만료/비활성, CSRF/Origin, 서명 실패 전체 롤백. 전체 예상 71개. 테스트는 격리 Testcontainers DB 및 fixture 키만 사용.
+- 기존 V1~V5 SQL, Local/통합 DB 및 키 파일 변경 없음. 프론트 탭 단일 갱신, 로그아웃 A05, 프로필 A07, 브라우저/Postman/통합 설정 및 운영 요청 제한 후속.
+- 검증: Mac Darwin arm64 Java 21 캐시 라이브러리 직접 컴파일 PASS(신규 테스트 포함), git diff --check PASS. Gradle --offline test는 ~/.gradle/wrapper 잠금 파일 접근 제한(Operation not permitted)으로 실행 전 BLOCKED. 사용자 일반 터미널에서 전체 ./gradlew test(예상 71개) 필요. 이번 A04는 미커밋.
+- 사용자 Mac 일반 터미널 재검증 BUILD SUCCESSFUL (24초). JUnit XML 전체 71개, SignupIntegrationTest 22개(신규 갱신 7개 포함), 실패/오류/건너뜀 모두 0. 동시 회전/재사용 폐기/서명 실패 롤백 PASS. A04 자동 검증 완료, 실제 브라우저/프론트 탭 조정은 미검증.
