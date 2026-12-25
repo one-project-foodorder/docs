@@ -90,3 +90,14 @@ Mac mini ARM64에서 초기 FE/BE 및 격리된 Docker DB/통합 웹 실행의 �
 - 실행: 프로젝트 루트의 로컬 전용 sync-schema-develop-mac.sh 및 migrate-local-db-mac.sh. 적용 전 전용 컨테이너/볼륨/포트/이력 확인, 백업 생성, Java 21로 재빌드한 JAR의 migration 리소스 비교 후 프로젝트 Flyway 라이브러리로 migrate 및 validate.
 - 사용자 일반 터미널 출력: Flyway version 1~5 성공(t) 5행, 18개 도메인 테이블과 189개 컬럼 검증 성공. 로컬 백업 파일 존재 및 권한 0600 확인. 에이전트 Docker 소켓 접근은 제한되어 DB 직접 재조회는 못 했으며 실제 적용 결과는 사용자 실행 로그에 근거한다.
 - 미검증: 통합 DB 적용 및 서비스 API 구현, DB 재시작 보존, Windows, DBeaver 직접 연결. 다음: JPA Entity/Repository 및 인증 기능 구현.
+
+## 2026-12-25 — 인증 영속 계층 (검증 대기)
+
+- 범위: AUTH-01~03, USER-01의 기반 / ERD §4.1~4.3 / ADR-01, ADR-08. 이전 개발 DB 적용 기록은 backend 42a1d89, docs 6e759e2 로컬 커밋(미Push). 작업 브랜치 backend feature/auth-persistence, docs docs/auth-persistence.
+- 구현: User/UserRole, RefreshSession/RefreshToken, UserRepository/RefreshSessionRepository/RefreshTokenRepository. Flyway V1 컬럼 매핑, IDENTITY/UUID, User 낙관적 버전, 세션 절대 만료 불변, 토큰 digest 복사 및 이전 토큰 참조 ID, 세션 행 잠금 조회 및 현재 토큰 조회. FK는 명시적 ID로 매핑하여 불필요한 연관 객체 로딩을 피하고 DB 제약 유지.
+- 검증: 기존 V1~V5 SQL SHA-256 유지 및 Java 21 직접 컴파일 성공(신규 소스 8개). AuthPersistenceIntegrationTest 6개 작성: 고객·역할/활성 매핑, 낙관적 버전 증가, UUID/절대 만료/잠금 조회, digest/토큰 회전 이력, 폐기 후 현재 토큰 제외. Gradle Wrapper 실행은 에이전트의 ~/.gradle 잠금 파일 쓰기 제한으로 BLOCKED; 일반 Mac 터미널 전체 ./gradlew test 필요(기존 43 + 신규 6 = 예상 49).
+- 미구현: 회원가입 입력/이메일 정규화, 해싱 알고리즘 및 비밀번호 정책, 로그인·JWT·CSRF·쿠키·동시 탭 및 재사용 처리, 실제 인증/인가 API. DB 제약·행 잠금 빌딩 블록을 만든 것이므로 실제 동시 회전이나 로그인 보호를 검증했다고 간주하지 않는다. 기존 개발/통합 DB 변경 및 원격 작업 없음.
+
+- 일반 Mac 터미널 재시도: BUILD FAILED (4초), 7개 통합 테스트 클래스 initializationError, BootstrapTest 단위 테스트 1개 통과. JUnit XML 원인: Testcontainers 2.0.5 valid Docker environment 없음, /var/run/docker.sock 대상 소켓 미존재; desktop-linux의 ~/.docker/run/docker.sock 연결도 no such file or directory. 실제 통합 테스트 본문 실행 전 BLOCKED. Docker Desktop 기동 및 엔진 정상 확인 후 재실행 필요. 앱 코드/기존 마이그레이션/DB 변경 없음.
+
+- Docker Desktop 복구 후 사용자 Mac 일반 터미널 재실행 BUILD SUCCESSFUL (26초). JUnit XML 직접 확인: 총 49개(신규 AuthPersistenceIntegrationTest 6개 포함), 실패/오류/건너뜀 0. 통합 테스트 BLOCKED 해소. V1~V5 SHA-256 그대로 유지. 인증 영속 계층 검증 PASS; 실제 인증 API와 경합/권한 테스트는 후속 단계.
