@@ -1,0 +1,15 @@
+$kind: http-request
+name: 'A04 no refresh'
+order: 16000
+method: POST
+url: '{{base_url}}/api/auth/refresh'
+headers:
+  Accept: 'application/json'
+  Origin: '{{base_url}}'
+  X-CSRF-Token: '{{csrf}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP 401', () => pm.response.to.have.status(401));
+      pm.test('Reason TOKEN_INVALID', () => pm.expect(pm.response.json().error.reason).to.eql('TOKEN_INVALID'));
+      pm.variables.unset('access'); pm.variables.unset('csrf'); pm.variables.unset('password'); pm.variables.unset('email');

@@ -1,0 +1,17 @@
+$kind: http-request
+name: 'A04 rotate'
+order: 12000
+method: POST
+url: '{{base_url}}/api/auth/refresh'
+headers:
+  Accept: 'application/json'
+  Origin: '{{base_url}}'
+  X-CSRF-Token: '{{csrf}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data;
+      pm.test('Access 900s, no refresh in JSON', () => pm.expect(Boolean(d && d.accessToken && d.accessTokenExpiresInSeconds === 900 && !('refreshToken' in d))).to.eql(true));
+      pm.test('Refresh cookie attributes', () => pm.expect(pm.response.headers.all().some(h => h.key.toLowerCase()==='set-cookie' && h.value.startsWith('FOODORDER_REFRESH_INTEGRATED=') && h.value.includes('HttpOnly') && h.value.includes('SameSite=Strict') && h.value.includes('Path=/api/auth'))).to.eql(true));
+      if (d) pm.variables.set('access',d.accessToken);

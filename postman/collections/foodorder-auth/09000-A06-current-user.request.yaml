@@ -1,0 +1,13 @@
+$kind: http-request
+name: 'A06 current user'
+order: 9000
+method: GET
+url: '{{base_url}}/api/users/me'
+headers:
+  Accept: 'application/json'
+  Authorization: 'Bearer {{access}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP 200', () => pm.response.to.have.status(200));
+      pm.test('Self only', () => { const d=pm.response.json().data; pm.expect(d.email === pm.variables.get('email') && !('passwordHash' in d)).to.eql(true); });

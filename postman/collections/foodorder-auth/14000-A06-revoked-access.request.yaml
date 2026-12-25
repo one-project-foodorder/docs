@@ -1,0 +1,13 @@
+$kind: http-request
+name: 'A06 revoked access'
+order: 14000
+method: GET
+url: '{{base_url}}/api/users/me'
+headers:
+  Accept: 'application/json'
+  Authorization: 'Bearer {{access}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP 401', () => pm.response.to.have.status(401));
+      pm.test('Reason SESSION_REVOKED', () => pm.expect(pm.response.json().error.reason).to.eql('SESSION_REVOKED'));

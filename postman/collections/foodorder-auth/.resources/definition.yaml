@@ -1,0 +1,12 @@
+$kind: collection
+name: FoodOrder Auth Local
+description: A01-A07 local integrated authentication verification. Synthetic fixture, runtime-only variables. Run only on 127.0.0.1:8081.
+variables:
+  - key: base_url
+    value: 'http://127.0.0.1:8081'
+auth:
+  type: noauth
+scripts:
+  - type: http:beforeRequest
+    code: |-
+      if (pm.variables.get('base_url') !== 'http://127.0.0.1:8081') { pm.execution.skipRequest(); throw new Error('Only integrated loopback target permitted'); }
