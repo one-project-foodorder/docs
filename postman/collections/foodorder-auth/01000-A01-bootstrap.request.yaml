@@ -1,0 +1,20 @@
+$kind: http-request
+name: 'A01 bootstrap'
+order: 1000
+method: GET
+url: '{{base_url}}/api/auth/csrf'
+headers:
+  Accept: 'application/json'
+scripts:
+  - type: beforeRequest
+    code: |-
+      pm.variables.set('email', 'postman-auth-' + pm.variables.replaceIn('{{$randomUUID}}') + '@example.invalid');
+      pm.variables.set('password', 'Fixture-' + pm.variables.replaceIn('{{$randomUUID}}'));
+      pm.variables.set('csrf', '');
+      pm.variables.set('access', '');
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data;
+      pm.test('CSRF present', () => pm.expect(Boolean(d && d.csrfToken)).to.eql(true));
+      if (d) pm.variables.set('csrf', d.csrfToken);

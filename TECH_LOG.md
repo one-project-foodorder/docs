@@ -155,3 +155,17 @@ Mac mini ARM64에서 초기 FE/BE 및 격리된 Docker DB/통합 웹 실행의 �
 - Java 21 직접 컴파일 PASS. 기존 마이그레이션 V1~V5, DB 및 로컬 키 변경 없음. A07 실제 Gradle/Testcontainers 검증 대기. 큰 회원·인증 작업 최종 회귀, Postman/동일 오리진 환경 검증 및 프론트 구현 구분은 후속.
 - 추가: 낙관적 잠금 충돌 409 오류 응답 단위 테스트 1개(ApiExceptionHandlerTest) 추가, 직접 컴파일 PASS. 최종 예상 84개(77+6 통합+1 단위). diff --check PASS, Gradle Wrapper --offline test 실행 전 ~/.gradle/wrapper 접근 제한으로 BLOCKED. 일반 터미널에서 전체 강제 재실행 필요. A07 미커밋.
 - 사용자 Mac 일반 터미널 강제 재실행 BUILD SUCCESSFUL (30초, 4 tasks executed). JUnit XML 전체 84개, SignupIntegrationTest 34개(6개 신규), ApiExceptionHandlerTest 1개, 실패/오류/건너뜀 0. A07 자동 검증 PASS. 실제 HTTP/통합 Compose 검증은 별도 수행.
+
+
+## 2026-12-26 — 인증 A01~A07 실제 통합 HTTP/Postman 검증 준비
+
+- A07 전체 84/84 확인 후 backend d2e88e5, docs f30ef58 로컬 커밋. 사용자 승인: 기존 foodorder-integrated(8081)만 대상, 통합 전용 키/쿠키 분리, 기존 통합 DB 사전 확인·백업 후 Flyway V1~V5 적용 및 통합 web/backend 재시작. Local DB 및 타 프로젝트 미접촉.
+- infra feature/auth-integration: compose.yml에 별도 환경키(누락 시 실패), 통합 쿠키 이름/Origin 지정. .env.auth-integrated 신규 생성(0600, Git 제외, 로컬 키와 다름을 값 미출력 검증). 기존 .env 및 로컬 키 변경 없음. Compose config --quiet (통합/개발) PASS. 로컬 전용 bootstrap-mac.sh의 통합 Compose 옵션을 별도 env 파일 사용으로 갱신.
+- infra/scripts/verify-auth-integrated-mac.sh: DB/볼륨/포트/이력 검증과 pg_dump 백업, 기존 JAR 보관, 통합 web/backend만 중지·재생성, Java 21 bootJar/Flyway 이력 및 테이블·컬럼 검증, 실제 auth-http-smoke.py 실행. 스크립트 bash -n 및 Python AST 구문 PASS. Docker API 접근 제한으로 실제 재시작/백업/마이그레이션/HTTP 검증은 사용자 일반 터미널 대기. 스크립트가 만드는 synthetic 계정 및 종료 이력은 삭제하지 않음.
+- docs/postman/collections/foodorder-auth: 16개 v3 요청과 assertion 준비, Desktop용 호환 export는 루트 auth-postman-local.postman_collection.json(비민감, runtime only). YAML/JSON 구조 문법 검사 PASS, Postman CLI 부재로 v3 lint 및 실제 Desktop Runner NOT_RUN. Python 실제 HTTP 검증과 별도 증빙. Postman 로그/변수/쿠키 영속화 비활성화, 로컬 실행만.
+- 이번 infra/docs 변경은 미커밋. 실제 통합·Postman 검증 통과 후 기록하고 관련 저장소별 한국어 커밋, 전체 종료 기준에 맞추어 Push/PR/develop 병합. 프론트 인증 UI 및 브라우저 탭 조정은 별도 후속 범위.
+- 사용자 첫 통합 실행: 빈 DB 컨테이너 ID 및 service db is not running 출력으로 BLOCKED. 기존 스크립트가 잘못된 사전 성공 메시지를 출력했으므로 성공으로 간주하지 않는다. 스크립트 수정: compose ps --all --quiet db로 정지 컨테이너 포함, 프로젝트/서비스/볼륨/포트 검증 후 기존 컨테이너만 start 및 건강상태 제한 대기. 빈 ID/명령 실패/불일치 시 명시적 STOP 및 즉시 종료; 새 DB/볼륨 자동 생성 금지. 실제 Docker는 에이전트 접근 불가. /bin/bash 3.2 구문 및 mock 빈 ID/정지 DB 시작 실패 시 후속 백업/마이그레이션/웹 변경 없음 검증 PASS. 일반 Mac 터미널 재실행 필요.
+
+- 사용자 Mac 일반 터미널 재실행 PASS: 기존 정지 통합 DB 안전 시작, private port/volume 검증, Flyway 이력 0건에서 V1~V5 5건 성공. pg_dump 아카이브 검증 및 기존 JAR 보존(로컬 0600 확인), Java 21 bootJar BUILD SUCCESSFUL, 기존 DB 동일 ID/볼륨 보존 및 18테이블/189컬럼 확인, 통합 backend/db/web healthy. 실제 동일 오리진 HTTP A01~A07 64/64 PASS(웹/SPA, Actuator 외부 차단, CSRF·Origin, 가입·중복, 로그인, 쿠키 속성, 조회·권한 주입 차단, 닉네임, 회전·재사용/세션 폐기, 타 세션 보존, 로그아웃/재갱신 차단). 개발 DB와 타 프로젝트 변경 없음.
+- 에이전트 Mac Postman Desktop 12.39.6 Local View에서 호환 v2.1 JSON을 import하고 Functional/Local 1회 실제 수행: 16개 요청, 33/33 assertion PASS, 실패/오류/건너뜀 0, 1.293초. Keep variable values OFF, logs OFF, 쿠키 사용 ON; 세션 응답/쿠키 저장 옵션은 비활성화되어 변경할 수 없었음. 가상 계정/런타임 토큰만 사용, 마지막 로그아웃 및 Refresh 쿠키 삭제 확인, Cloud 업로드/공유하지 않음. 재현용 JSON 저장, 앱이 생성한 로컬 작업 파일은 Git 제외. v3 CLI lint NOT_RUN.
+- 회원·인증 백엔드 A01~A07 종료 검증: JUnit 84/84, HTTP 64/64, Postman 33/33 PASS. 프론트 인증 UI/브라우저 세션 복구·동시 탭, 운영 HTTPS/rate limit 및 Windows 통합 검증은 후속 범위로 유지. 백업 및 비밀 키는 로컬 전용.

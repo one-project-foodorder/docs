@@ -1,0 +1,3 @@
+# Postman Local View workspace artifacts; do not publish local metadata or runtime globals.
+/.postman/
+/postman/

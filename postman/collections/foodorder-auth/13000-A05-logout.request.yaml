@@ -1,0 +1,14 @@
+$kind: http-request
+name: 'A05 logout'
+order: 13000
+method: POST
+url: '{{base_url}}/api/auth/logout'
+headers:
+  Accept: 'application/json'
+  Origin: '{{base_url}}'
+  X-CSRF-Token: '{{csrf}}'
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP 204', () => pm.response.to.have.status(204));
+      pm.test('Refresh removed', () => pm.expect(pm.response.headers.all().some(h => h.key.toLowerCase()==='set-cookie' && h.value.startsWith('FOODORDER_REFRESH_INTEGRATED=') && h.value.includes('Max-Age=0'))).to.eql(true));

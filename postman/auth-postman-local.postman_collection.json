@@ -1,0 +1,623 @@
+{
+  "info": {
+    "name": "FoodOrder Auth Local",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8081"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.variables.get('base_url') !== 'http://127.0.0.1:8081') { pm.execution.skipRequest(); throw new Error('Only integrated loopback target permitted'); }"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "A01 bootstrap",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/csrf"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set('email', 'postman-auth-' + pm.variables.replaceIn('{{$randomUUID}}') + '@example.invalid');",
+              "pm.variables.set('password', 'Fixture-' + pm.variables.replaceIn('{{$randomUUID}}'));",
+              "pm.variables.set('csrf', '');",
+              "pm.variables.set('access', '');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const d = pm.response.json().data;",
+              "pm.test('CSRF present', () => pm.expect(Boolean(d && d.csrfToken)).to.eql(true));",
+              "if (d) pm.variables.set('csrf', d.csrfToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "A02 missing CSRF",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{base_url}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": ""
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/signup",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\",\"nickname\":\"포스트맨테스트\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+              "pm.test('Reason CSRF_INVALID', () => pm.expect(pm.response.json().error.reason).to.eql('CSRF_INVALID'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "A02 signup",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{base_url}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/signup",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\",\"nickname\":\"포스트맨테스트\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "pm.test('Customer and string ID', () => { const d=pm.response.json().data; pm.expect(d.role).to.eql('CUSTOMER'); pm.expect(typeof d.id).to.eql('string'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "A02 duplicate",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{base_url}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/signup",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\",\"nickname\":\"포스트맨테스트\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "pm.test('Reason EMAIL_DUPLICATE', () => pm.expect(pm.response.json().error.reason).to.eql('EMAIL_DUPLICATE'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "A03 wrong password",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{base_url}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{email}}\",\"password\":\"wrong-fixture-password\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+              "pm.test('Reason LOGIN_FAILED', () => pm.expect(pm.response.json().error.reason).to.eql('LOGIN_FAILED'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "A03 login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{base_url}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const d = pm.response.json().data;",
+              "pm.test('Access 900s, no refresh in JSON', () => pm.expect(Boolean(d && d.accessToken && d.accessTokenExpiresInSeconds === 900 && !('refreshToken' in d))).to.eql(true));",
+              "pm.test('Refresh cookie attributes', () => pm.expect(pm.response.headers.all().some(h => h.key.toLowerCase()==='set-cookie' && h.value.startsWith('FOODORDER_REFRESH_INTEGRATED=') && h.value.includes('HttpOnly') && h.value.includes('SameSite=Strict') && h.value.includes('Path=/api/auth'))).to.eql(true));",
+              "if (d) pm.variables.set('access',d.accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "A01 after login",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/csrf"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const d = pm.response.json().data;",
+              "pm.test('CSRF present', () => pm.expect(Boolean(d && d.csrfToken)).to.eql(true));",
+              "if (d) pm.variables.set('csrf', d.csrfToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "A06 no bearer",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/users/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 401', () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "A06 current user",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access}}"
+          }
+        ],
+        "url": "{{base_url}}/api/users/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Self only', () => { const d=pm.response.json().data; pm.expect(d.email === pm.variables.get('email') && !('passwordHash' in d)).to.eql(true); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "A07 reject role",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/users/me",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"nickname\":\"변경시도\",\"role\":\"ADMIN\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+              "pm.test('Reason INVALID_FIELD', () => pm.expect(pm.response.json().error.reason).to.eql('INVALID_FIELD'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "A07 nickname",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/users/me",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"nickname\":\"포스트맨검증완료\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Nickname updated', () => pm.expect(pm.response.json().data.nickname).to.eql('포스트맨검증완료'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "A04 rotate",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{base_url}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/refresh"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const d = pm.response.json().data;",
+              "pm.test('Access 900s, no refresh in JSON', () => pm.expect(Boolean(d && d.accessToken && d.accessTokenExpiresInSeconds === 900 && !('refreshToken' in d))).to.eql(true));",
+              "pm.test('Refresh cookie attributes', () => pm.expect(pm.response.headers.all().some(h => h.key.toLowerCase()==='set-cookie' && h.value.startsWith('FOODORDER_REFRESH_INTEGRATED=') && h.value.includes('HttpOnly') && h.value.includes('SameSite=Strict') && h.value.includes('Path=/api/auth'))).to.eql(true));",
+              "if (d) pm.variables.set('access',d.accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "A05 logout",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{base_url}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/logout"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+              "pm.test('Refresh removed', () => pm.expect(pm.response.headers.all().some(h => h.key.toLowerCase()==='set-cookie' && h.value.startsWith('FOODORDER_REFRESH_INTEGRATED=') && h.value.includes('Max-Age=0'))).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "A06 revoked access",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access}}"
+          }
+        ],
+        "url": "{{base_url}}/api/users/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+              "pm.test('Reason SESSION_REVOKED', () => pm.expect(pm.response.json().error.reason).to.eql('SESSION_REVOKED'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "A01 after logout",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/csrf"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const d = pm.response.json().data;",
+              "pm.test('CSRF present', () => pm.expect(Boolean(d && d.csrfToken)).to.eql(true));",
+              "if (d) pm.variables.set('csrf', d.csrfToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "A04 no refresh",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{base_url}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{base_url}}/api/auth/refresh"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+              "pm.test('Reason TOKEN_INVALID', () => pm.expect(pm.response.json().error.reason).to.eql('TOKEN_INVALID'));",
+              "pm.variables.unset('access'); pm.variables.unset('csrf'); pm.variables.unset('password'); pm.variables.unset('email');"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

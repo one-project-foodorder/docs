@@ -1,0 +1,18 @@
+$kind: http-request
+name: 'A07 nickname'
+order: 11000
+method: PATCH
+url: '{{base_url}}/api/users/me'
+headers:
+  Accept: 'application/json'
+  Authorization: 'Bearer {{access}}'
+  Content-Type: 'application/json'
+body:
+  type: json
+  content: |-
+    {"nickname":"포스트맨검증완료"}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP 200', () => pm.response.to.have.status(200));
+      pm.test('Nickname updated', () => pm.expect(pm.response.json().data.nickname).to.eql('포스트맨검증완료'));
